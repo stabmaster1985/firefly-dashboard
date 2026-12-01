@@ -286,7 +286,7 @@ const server = http.createServer(async (req, res) => {
 });
 
 // Ziele, Einstellungen, Monatsabschluss und Warnungen
-const handleAutomation = createAutomation({ dataDir: DATA_DIR, firefly: view, actions: handleActions });
+const handleAutomation = createAutomation({ dataDir: DATA_DIR, firefly: view, actions: handleActions, companion: handleCompanion });
 // „Testen“ bei Automationen mit Auslöser „Import-Bericht“: den letzten Bericht senden
 {
   const preview = handleActions.hooks.preview;

@@ -242,6 +242,59 @@ export function applyOverrides(items, cfg, kind, t0 = today()) {
   return { items: all.filter((r) => !hiddenIds.has(r.id)).sort((a, b) => b.perYear - a.perYear), hidden: all.filter((r) => hiddenIds.has(r.id)) };
 }
 
+// ---------------------------------------------------------------------------
+// Verträge aus dem Paperless Companion (GET /api/vertraege über /local/companion?art=vertraege): Ist er
+// verbunden, kommen Vertragsdaten (Kündigungsfrist, Laufzeit) von dort – die eigene Vertragspflege des Dashboards
+// tritt zurück. Erkannte Zahlungen werden über den Empfänger zugeordnet; Verträge ohne erkannte Zahlung
+// erscheinen wie von Hand angelegte.
+const INTERVAL_RHYTHM = { 1: 'monatlich', 3: 'vierteljährlich', 6: 'halbjährlich', 12: 'jährlich' };
+export const companionContractsActive = (cc) => Boolean(cc?.eingerichtet && !cc.fehler && Array.isArray(cc.vertraege));
+
+export function applyCompanionContracts(items, cc, kind, t0 = today()) {
+  if (kind !== 'expense' || !companionContractsActive(cc)) return items;
+  const out = items.map((r) => ({ ...r }));
+  const used = new Set();
+  for (const c of cc.vertraege) {
+    const ends = c.endet ? parseDate(c.endet) : null;
+    if (ends && ends < t0) continue;
+    const keys = [c.empfaenger, c.anbieter, c.name].map(normalize).filter((k) => k.length >= 2);
+    // Kandidaten: gleicher Empfänger (bzw. Name); bei mehreren der mit dem passendsten Betrag (±30 %)
+    const cands = out.filter((r) => !used.has(r) && !r.fromCompanion && keys.some((k) => [normalize(r.party), normalize(r.name), normalize(r.via)].some((n) => n && (n === k || n.startsWith(`${k} `) || k.startsWith(`${n} `)))));
+    const fit = (r) => (c.betrag ? Math.abs(r.amount - c.betrag) / c.betrag : 0);
+    const hit = cands.filter((r) => !c.betrag || fit(r) <= 0.3).sort((a, b) => fit(a) - fit(b))[0];
+    const link = cc.link && c.link ? `${cc.link}${c.link}` : null;
+    if (hit) {
+      used.add(hit);
+      hit.companionContract = { ...c, href: link };
+      if (ends) hit.until = ends;
+      continue;
+    }
+    // ohne erkannte Zahlung: wie ein von Hand angelegter Vertrag (braucht Betrag und Rhythmus)
+    const rhythm = RHYTHMS.find((x) => x.label === INTERVAL_RHYTHM[c.intervallMonate]);
+    if (!c.betrag || !rhythm) continue;
+    let next = c.naechsteZahlung ? parseDate(c.naechsteZahlung) : null;
+    const anchorDay = next ? next.getDate() : 1;
+    for (let k = 0; next && next < t0 && k < 2000; k++) next = stepDate(next, rhythm, anchorDay);
+    out.push({
+      id: `companion|${c.key}`, fromCompanion: true, companionContract: { ...c, href: link }, name: c.name, party: c.empfaenger || c.anbieter || c.name, via: null,
+      code: 'EUR', rhythm, amount: c.betrag, count: 0, first: null, last: null, lastAmount: c.betrag, next, anchorDay, until: ends,
+      active: true, perYear: (c.betrag * 365.25) / rhythm.days, category: c.art === 'bescheid' ? 'Bescheid' : c.art === 'abo' ? 'Abo' : 'Vertrag', changed: false, confidence: 100, account: null, vertrag: null,
+    });
+  }
+  return out.sort((a, b) => b.perYear - a.perYear);
+}
+
+/** Kündigungsfrist einer Zahlung: aus dem Companion (falls zugeordnet), sonst aus den eigenen Vertragsdaten. */
+export function deadlineOf(r, t0 = today()) {
+  const c = r.companionContract;
+  if (c) {
+    if (!c.kuendigenBis) return null;
+    const frist = parseDate(c.kuendigenBis);
+    return { frist, ende: c.laufzeitEnde ? parseDate(c.laufzeitEnde) : null, tage: Math.round((frist - t0) / DAY), companion: true };
+  }
+  return contractDeadline(r.vertrag, t0);
+}
+
 let cfgPromise = null;
 /** Eigene Angaben vom Server (einmal je Seitenaufruf). */
 export function loadRecurringConfig(force = false) {
@@ -261,13 +314,18 @@ export async function changeRecurring(body) {
 export async function loadRecurring(kind, levelKey = storage('ffd-recurring-level', 'normal')) {
   const t0 = today();
   const from = startOfMonth(t0, -24);
-  const [groups, cfg] = await Promise.all([
+  const [groups, cfg, cc] = await Promise.all([
     api.getAll('transactions', { start: from, end: t0, type: kind === 'income' ? 'deposit' : 'withdrawal' }),
     loadRecurringConfig(),
+    kind === 'expense' ? loadCompanionContracts() : null,
   ]);
   const txs = api.flattenTransactions(groups).filter((t) => t.type === (kind === 'income' ? 'deposit' : 'withdrawal'));
   const result = detectRecurring(txs, kind, levelKey);
   Object.assign(result, applyOverrides(result.items, cfg, kind, t0));
+  result.companion = companionContractsActive(cc) ? cc : null;
+  result.companionFehler = cc?.eingerichtet && cc.fehler ? cc.fehler : null;
+  result.items = applyCompanionContracts(result.items, cc, kind, t0);
+  result.cfg = cfg;
   result.from = from;
   result.oldest = txs.length ? txs.reduce((m, t) => (String(t.date) < m ? String(t.date) : m), String(txs[0].date)) : null;
   return result;
@@ -278,7 +336,7 @@ export function upcomingBetween(items, from, to) {
   const out = [];
   for (const r of items) {
     if (!r.active || !r.next) continue;
-    for (let d = r.next; d <= to; d = stepDate(d, r.rhythm, r.anchorDay)) {
+    for (let d = r.next; d <= to && !(r.until && d > r.until); d = stepDate(d, r.rhythm, r.anchorDay)) {
       if (d >= from) out.push({ ...r, date: d });
     }
   }
@@ -305,6 +363,14 @@ export function loadCompanion(fresh = false) {
       .then((r) => r.json()).catch((err) => ({ eingerichtet: false, posten: [], fehler: err.message })) };
   }
   return companionCache.promise;
+}
+let contractsCache = null;
+export function loadCompanionContracts(fresh = false) {
+  if (fresh || !contractsCache || Date.now() - contractsCache.at > 60_000) {
+    contractsCache = { at: Date.now(), promise: fetch(`/local/companion?art=vertraege${fresh ? '&frisch=1' : ''}`, { headers: { 'X-No-Cache': '1' } })
+      .then((r) => r.json()).catch((err) => ({ eingerichtet: false, vertraege: [], fehler: err.message })) };
+  }
+  return contractsCache.promise;
 }
 export const COMPANION_ART = { rechnung: 'Rechnung', nachzahlung: 'Nachzahlung', vorauszahlung: 'Vorauszahlung' };
 /**
@@ -399,16 +465,28 @@ export async function recurring(view, { params }) {
   }).catch((err) => ($('r-diag').textContent = `Analyse fehlgeschlagen: ${err.message}`));
 
   const editing = new Set(); // aufgeklappte Bearbeiten-Zeilen
+  let companionOn = null; // Verträge kommen aus dem Paperless Companion (dann keine eigene Vertragspflege)
+  data.then((d) => (companionOn = d.companion)).catch(() => {});
   /** Eigene Angabe speichern und die Seite neu zeichnen (Summen, Fristen, Vorschau ändern sich). */
   const save = (body) => changeRecurring(body).then(() => window.dispatchEvent(new Event('ffd-rerender'))).catch((err) => alert(err.message));
   const deadlineBadge = (r) => {
-    const dl = contractDeadline(r.vertrag, t0);
-    if (!dl) return '';
+    const c = r.companionContract;
+    const comp = c ? ` <a class="badge" ${c.href ? `href="${esc(c.href)}" target="_blank" rel="noopener"` : ''} title="Im Paperless Companion${c.vertragsnr ? ` – Nr. ${esc(c.vertragsnr)}` : ''}">${c.art === 'bescheid' ? 'Bescheid' : c.art === 'abo' ? 'Abo' : 'Vertrag'} im Companion</a>${c.status === 'cancelled' ? ` <span class="badge warn">gekündigt${c.endet ? ` · endet ${fmtDate(c.endet)}` : ''}</span>` : ''}` : '';
+    const dl = deadlineOf(r, t0);
+    if (!dl) return comp;
     const cls = dl.tage <= 30 ? 'bad' : dl.tage <= 90 ? 'warn' : '';
-    return ` <span class="badge ${cls}" title="Kündigungsfrist">kündigen bis ${fmtDate(dl.frist)}</span>`;
+    return `${comp} <span class="badge ${cls}" title="Kündigungsfrist${dl.companion ? ' (aus dem Companion)' : ''}">kündigen bis ${fmtDate(dl.frist)}</span>`;
   };
   const editRow = (r) => {
     const v = r.vertrag || {};
+    if (companionOn) {
+      // Vertragsdaten kommen aus dem Companion – hier nur noch ausblenden
+      const c = r.companionContract;
+      return `<tr class="r-edit"><td colspan="8"><div class="r-edit-form">
+        <p class="muted small-text" style="margin:0">Laufzeit und Kündigungsfrist pflegst du im <b>Paperless Companion</b>${c?.href ? ` – <a href="${esc(c.href)}" target="_blank" rel="noopener">dort öffnen</a>` : ' (z. B. als „Abo ohne Dokument“ mit diesem Empfänger)'}.</p>
+        <div class="r-edit-actions">${r.fromCompanion ? '' : r.manual ? `<button class="link-btn" type="button" data-remove="${esc(r.id)}">Eintrag löschen</button>`
+    : `<button class="link-btn" type="button" data-hide="${esc(r.id)}" title="Kein echter Vertrag (z. B. regelmäßig Tanken) – zählt dann nirgends mehr mit">kein Vertrag – ausblenden</button>`}</div></div></td></tr>`;
+    }
     return `<tr class="r-edit"><td colspan="8"><form class="r-edit-form" data-contract="${esc(r.id)}">
       <label>Vertragsende<input class="input" type="date" name="ende" value="${esc(v.ende || '')}"></label>
       <label>Kündigungsfrist<select class="input select" name="frist">${[0, 1, 2, 3, 6, 12].map((n) => `<option value="${n}"${Number(v.frist ?? 1) === n ? ' selected' : ''}>${n ? `${n} Monat${n === 1 ? '' : 'e'}` : 'keine'}</option>`).join('')}</select></label>
@@ -530,13 +608,13 @@ export async function recurring(view, { params }) {
           const q = r.via ? `"${r.name}"` : `${op}:"${r.party || r.name}"`;
           return `<tr data-href="#/buchungen?q=${encodeURIComponent(q)}&von=${isoDate(from)}&bis=${isoDate(t0)}"${r.active ? '' : ' class="inactive"'}>
           <td class="pick-cell"><input type="checkbox" data-pick="${esc(idOf(r))}" ${picked.has(idOf(r)) ? 'checked' : ''} aria-label="${esc(r.name)} auswählen"></td>
-          <td><div class="desc">${esc(r.name)}${r.manual ? ' <span class="badge">von Hand</span>' : ''}${r.unsicher && !r.manual ? ' <span class="badge warn" title="Erst zwei Zahlungen – kann auch eine einmalige Zahlung in zwei Raten sein (z. B. Anzahlung und Restzahlung). Kein Vertrag? ✎ → ausblenden.">erst 2× – unsicher</span>' : ''}${deadlineBadge(r)}</div><div class="flow">${esc(r.category || 'ohne Kategorie')}${r.via ? ` · über ${esc(r.via)}` : ''} · ${r.manual ? 'eigener Eintrag' : `${r.count}× seit ${fmtDate(r.first, { month: 'short', year: 'numeric' })}`}<span class="show-sm"> · ${esc(r.rhythm.label)}</span></div></td>
-          <td class="hide-sm">${esc(r.rhythm.label)}<div class="flow">${r.manual ? 'von dir' : `${r.confidence} % sicher`}</div></td>
+          <td><div class="desc">${esc(r.name)}${r.manual ? ' <span class="badge">von Hand</span>' : ''}${r.unsicher && !r.manual ? ' <span class="badge warn" title="Erst zwei Zahlungen – kann auch eine einmalige Zahlung in zwei Raten sein (z. B. Anzahlung und Restzahlung). Kein Vertrag? ✎ → ausblenden.">erst 2× – unsicher</span>' : ''}${deadlineBadge(r)}</div><div class="flow">${esc(r.category || 'ohne Kategorie')}${r.via ? ` · über ${esc(r.via)}` : ''} · ${r.fromCompanion ? 'aus dem Companion – noch keine Zahlung erkannt' : r.manual ? 'eigener Eintrag' : `${r.count}× seit ${fmtDate(r.first, { month: 'short', year: 'numeric' })}`}<span class="show-sm"> · ${esc(r.rhythm.label)}</span></div></td>
+          <td class="hide-sm">${esc(r.rhythm.label)}<div class="flow">${r.fromCompanion ? 'laut Vertrag' : r.manual ? 'von dir' : `${r.confidence} % sicher`}</div></td>
           <td class="num"><b>${money(r.amount, r.code)}</b>${r.changed ? `<div class="flow" title="Letzter Betrag weicht ab">zuletzt ${money(r.lastAmount, r.code)}</div>` : ''}</td>
           <td class="num hide-sm">${money(r.perYear / 12, r.code)}</td>
           <td class="num hide-sm">${money(r.perYear, r.code)}</td>
           <td class="hide-sm date">${r.last ? fmtDate(r.last) : '–'}</td>
-          <td class="r-next-cell">${r.active ? `<span class="date">${fmtDate(r.next)}</span>` : '<span class="badge">beendet?</span>'}
+          <td class="r-next-cell">${r.active ? (r.next ? `<span class="date">${fmtDate(r.next)}</span>` : '<span class="muted">–</span>') : '<span class="badge">beendet?</span>'}
             <button class="link-btn r-edit-btn" type="button" data-edit="${esc(r.id)}" title="Vertragsdaten, ausblenden …" aria-label="${esc(r.name)} bearbeiten">✎</button></td>
         </tr>${editing.has(r.id) ? editRow(r) : ''}`;
         })
@@ -630,7 +708,21 @@ export async function recurring(view, { params }) {
   }, skeleton(8));
 
   // ---- Verträge & Kündigungsfristen ----
-  fill($('r-contracts'), () => data, (el, { items }) => {
+  fill($('r-contracts'), () => data, (el, { items, companion: comp }) => {
+    if (comp) {
+      // aus dem Companion: Verträge mit Kündigungsfrist bzw. gekündigte
+      const list2 = items.filter((r) => r.companionContract).map((r) => ({ r, dl: deadlineOf(r, t0) }))
+        .filter(({ r, dl }) => dl || r.companionContract.status === 'cancelled' || r.companionContract.laufzeitEnde)
+        .sort((a, b) => (a.dl?.frist || Infinity) - (b.dl?.frist || Infinity));
+      $('r-contracts-meta').textContent = 'aus dem Paperless Companion';
+      el.innerHTML = list2.length ? `<div class="list r-contracts-list">${list2.map(({ r, dl }) => `<div class="row" style="cursor:default">
+        <div style="min-width:0"><div class="title">${esc(r.companionContract.name)} ${deadlineBadge(r)}</div>
+          <div class="subtitle">${money(r.amount, r.code)} ${esc(r.rhythm.label)}${r.companionContract.laufzeitEnde ? ` · Laufzeit bis ${fmtDate(r.companionContract.laufzeitEnde)}` : ''}${r.companionContract.jederzeitKuendbar ? ' · jederzeit kündbar' : ''}</div></div>
+        <div class="amount">${dl ? `<span class="date">${fmtDate(dl.frist)}</span><div class="flow">kündigen bis</div>` : ''}</div></div>`).join('')}</div>
+        <p class="muted small-text">Gepflegt im Companion – er erinnert auch an die Fristen.</p>`
+        : '<div class="empty">Keine anstehenden Kündigungsfristen laut Companion.</div>';
+      return;
+    }
     const list = items.filter((r) => r.vertrag).map((r) => ({ r, dl: contractDeadline(r.vertrag, t0) }))
       .sort((a, b) => (a.dl?.frist || Infinity) - (b.dl?.frist || Infinity));
     $('r-contracts-meta').textContent = list.length ? `${list.length} mit Vertragsdaten` : '';
@@ -668,7 +760,19 @@ export async function recurring(view, { params }) {
   }
 
   // ---- Vertrag von Hand anlegen ----
-  fill($('r-add'), () => api.getAll('accounts', { type: 'asset' }).catch(() => []), (el, accounts) => {
+  fill($('r-add'), () => Promise.all([api.getAll('accounts', { type: 'asset' }).catch(() => []), data.catch(() => ({}))]), (el, [accounts, d]) => {
+    if (d.companion && kind === 'expense') {
+      // Verträge werden im Companion angelegt; was hier noch steht, zum Übertragen anzeigen
+      const h = el.closest('.card')?.querySelector('h2');
+      if (h) h.textContent = 'Verträge anlegen';
+      const own = (d.cfg?.manual || []).filter((m) => (m.kind || 'expense') === kind);
+      const withData = Object.entries(d.cfg?.vertraege || {}).filter(([id]) => id.startsWith(`${kind}|`));
+      el.innerHTML = `<p class="muted" style="margin-top:0">Verträge und Abos legst du im <b>Paperless Companion</b> an (auch ohne Dokument: „Abo ohne Dokument“, Empfänger wie in Firefly) – sie erscheinen dann hier in Summen, „Demnächst fällig“, Rücklage und Kontostand-Vorschau.${d.companion.link ? ` <a href="${esc(d.companion.link)}" target="_blank" rel="noopener">Companion öffnen</a>` : ''}</p>
+        ${own.length || withData.length ? `<div class="cm-note"><b>Noch im Dashboard gepflegt – bitte in den Companion übertragen und hier löschen:</b>
+          <ul>${own.map((m) => `<li>${esc(m.name)} · ${money(Number(m.amount), m.code || 'EUR')} ${esc(m.rhythm)} · nächster Termin ${fmtDate(m.next)} <button class="link-btn" type="button" data-remove="${esc(m.id)}">hier löschen</button></li>`).join('')}
+          ${withData.map(([id, v]) => `<li>${esc(id.split('|')[1] || id)}: ${v.ende ? `Vertragsende ${fmtDate(v.ende)}` : ''}${v.frist ? ` · Frist ${v.frist} Monat(e)` : ''}${v.verlaengerung ? ` · verlängert um ${v.verlaengerung} Monate` : ''}${v.notiz ? ` · ${esc(v.notiz)}` : ''} <button class="link-btn" type="button" data-clear="${esc(id)}">hier löschen</button></li>`).join('')}</ul></div>` : ''}`;
+      return;
+    }
     const active = accounts.filter((a) => a.attributes?.active !== false);
     el.innerHTML = `<form class="r-add-form" id="r-add-form">
       <label>Name<input class="input" name="name" required placeholder="z. B. Kfz-Versicherung"></label>
@@ -691,6 +795,13 @@ export async function recurring(view, { params }) {
     });
   }, skeleton(2));
 
+  // Übertragen in den Companion: hier noch gepflegte Einträge löschen
+  $('r-add').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-remove], [data-clear]');
+    if (!btn) return;
+    if (btn.dataset.remove && window.confirm('Diesen von Hand angelegten Vertrag im Dashboard löschen? (Im Companion angelegt?)')) save({ action: 'remove', id: btn.dataset.remove });
+    if (btn.dataset.clear && window.confirm('Diese Vertragsdaten im Dashboard löschen? (In den Companion übertragen?)')) save({ action: 'vertrag', id: btn.dataset.clear, vertrag: null });
+  });
   forecastCard($('r-forecast'), $('r-forecast-meta'), t0);
 }
 

@@ -731,6 +731,22 @@ http
         : () => ({ data: { type: 'categories', id: cat[1], attributes: { name } } });
     }
     if (url.pathname.startsWith('/ollama/')) return fakeOllama(req, res, url);
+    if (url.pathname === '/companion/api/vertraege') {
+      // wie der Paperless Companion: Verträge, Abos, Bescheide (Token „demo-companion“)
+      if (req.headers.authorization !== 'Bearer demo-companion') {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ detail: 'Ungültiges Token' }));
+      }
+      const iso = (n, months = 0) => { const d = new Date(today.getFullYear(), today.getMonth() + months, today.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+      const vertraege = [
+        { key: 'contract:6', art: 'bescheid', name: 'ESt-Vorauszahlung', anbieter: 'Finanzamt', vertragsnr: null, empfaenger: 'Finanzamt Musterstadt', status: 'active', betrag: 850, intervall_monate: 3, monatlich: 283.33, naechste_zahlung: iso(20), kuendigen_bis: null, laufzeit_ende: null, endet: null, jederzeit_kuendbar: false, ohne_dokument: true, link: '/contracts/6' },
+        { key: 'contract:1', art: 'vertrag', name: 'Kfz-Versicherung', anbieter: 'Musterversicherung AG', vertragsnr: 'KV-0815', empfaenger: 'Musterversicherung AG', status: 'active', betrag: 48.2, intervall_monate: 1, monatlich: 48.2, naechste_zahlung: iso(1), kuendigen_bis: iso(25), laufzeit_ende: iso(0, 2), endet: null, jederzeit_kuendbar: false, ohne_dokument: false, link: '/documents/840' },
+        { key: 'contract:2', art: 'vertrag', name: 'Netflix', anbieter: 'Netflix', vertragsnr: null, empfaenger: 'Netflix', status: 'active', betrag: 13.99, intervall_monate: 1, monatlich: 13.99, naechste_zahlung: null, kuendigen_bis: null, laufzeit_ende: null, endet: null, jederzeit_kuendbar: true, ohne_dokument: true, link: '/contracts/2' },
+        { key: 'contract:3', art: 'abo', name: 'Zeitung', anbieter: 'Verlag', vertragsnr: null, empfaenger: 'Verlag', status: 'cancelled', betrag: 120, intervall_monate: 12, monatlich: 10, naechste_zahlung: iso(10), kuendigen_bis: null, laufzeit_ende: iso(40), endet: iso(40), jederzeit_kuendbar: false, ohne_dokument: true, link: '/contracts/3' },
+      ];
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ version: 1, stand: new Date().toISOString(), vertraege }));
+    }
     if (url.pathname === '/companion/api/faellig') {
       // wie der Paperless Companion: offene Rechnungen, Vorauszahlungen (Token „demo-companion“)
       if (req.headers.authorization !== 'Bearer demo-companion') {

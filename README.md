@@ -252,6 +252,11 @@ als frischere Alternative zur Standardoberfläche, wenn du deine Finanzen einfac
   wird nur im Companion; was das Dashboard schon als regelmäßige Zahlung erkennt, zählt nicht doppelt.
   Verbindung unter **Wiederkehrend → „Aus dem Paperless Companion“** (Adresse + `API_TOKEN` des Companions)
   oder per `COMPANION_URL` / `COMPANION_TOKEN` (siehe `.env.example`).
+  **Verträge** kommen dann ebenfalls aus dem Companion (`/api/vertraege`): Kündigungsfrist und Laufzeit stehen bei
+  den erkannten regelmäßigen Zahlungen (Zuordnung über den Empfänger), Verträge ohne erkannte Zahlung zählen wie
+  von Hand angelegte mit. Die eigene Vertragspflege des Dashboards („Vertrag von Hand anlegen“, Vertragsende/
+  Kündigungsfrist über ✎) tritt zurück – was dort noch steht, listet die Seite zum Übertragen auf – und die
+  Warnung „Kündigungsfrist“ kommt nur noch vom Companion.
 - **Automationen** – eigene Knöpfe für Webhooks, z. B. **n8n-Workflows**: in der Oberfläche
   anlegen (URL, Methode, Header, Body mit Platzhaltern wie `{{start}}`/`{{end}}`), testen und
   per Klick starten; Antwort und letzter Lauf werden angezeigt
