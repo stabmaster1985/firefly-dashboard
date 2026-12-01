@@ -12,7 +12,7 @@ const nameColor = (name) => {
 import { money, percent, esc, fmtDate, fmtMonth, initials, isoDate, today, debounce, parseDate, addDays, CALENDAR, storage, store } from './util.js';
 import { skeleton, fill, card, stat, signedAmount, txRow, txAttrs, bindTxDetails, mainCurrency, sum } from './common.js';
 import { categoryTotals, compareRange, delta, forecastActive, forecastTotal, forecastRemainder } from './categories.js';
-import { loadRecurring, upcomingBetween } from './recurring.js';
+import { loadRecurring, upcomingBetween, loadCompanion, COMPANION_ART } from './recurring.js';
 import { sankey } from './dist.js';
 import { checkHints } from './check.js';
 import { actionFor, runAction } from './txedit.js';
@@ -145,11 +145,18 @@ export async function overview(view, { period }) {
   });
 
   // Hinweise: Warnungen des Servers + Buchungen ohne Kategorie
-  fill($('hints'), () => Promise.all([fetch('/local/alerts').then((r) => r.json()).catch(() => ({ alerts: [] })), cats, checkHints().catch(() => [])]), (el, [res, { code, cur }, checks]) => {
+  fill($('hints'), () => Promise.all([fetch('/local/alerts').then((r) => r.json()).catch(() => ({ alerts: [] })), cats, checkHints().catch(() => []), loadCompanion().catch(() => null)]), (el, [res, { code, cur }, checks, comp]) => {
     const ICON = { grosse_buchung: '€', preisaenderung: '±', ausgeblieben: '?', kuendigungsfrist: '§' };
     const rows = (res.alerts || []).slice(0, 5).map((a) => `<div class="row">
       <div class="avatar hint-${esc(a.art)}">${ICON[a.art] || '!'}</div>
       <div style="min-width:0"><div class="title">${esc(a.titel)}</div><div class="subtitle">${esc(a.text)}</div></div><div></div></div>`);
+    // Paperless Companion: überfällige und in den nächsten 7 Tagen fällige Rechnungen/Zahlungen
+    const t0h = today();
+    for (const p of (comp?.posten || []).filter((x) => x.betrag && (x.ueberfaellig || (parseDate(x.faellig) - t0h) / 86400000 <= 7)).slice(0, 3)) {
+      const href = comp.link && p.link ? `${comp.link}${p.link}` : '#/wiederkehrend?karte=r-companion';
+      rows.push(`<a class="row plain" href="${esc(href)}"${href.startsWith('#') ? '' : ' target="_blank" rel="noopener"'}><div class="avatar ${p.ueberfaellig ? 'hint-ausgeblieben' : 'hint-kuendigungsfrist'}">${p.ueberfaellig ? '!' : '€'}</div>
+        <div style="min-width:0"><div class="title">${p.ueberfaellig ? 'Überfällig' : 'Fällig'}: ${esc(p.titel)} – ${money(p.betrag, 'EUR')}</div><div class="subtitle">${esc(COMPANION_ART[p.art] || 'Rechnung')} ${p.ueberfaellig ? 'war fällig am' : 'fällig am'} ${fmtDate(p.faellig)} · aus dem Paperless Companion →</div></div><div></div></a>`);
+    }
     const none = cur.find((c) => c.id === '0');
     if (none) {
       rows.push(`<a class="row plain" href="#/zuordnen"><div class="avatar hint-kategorie">?</div>

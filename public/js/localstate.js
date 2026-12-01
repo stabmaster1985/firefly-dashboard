@@ -151,6 +151,7 @@ export async function localStatePage(view) {
     { n: d.ziele, href: '#/', title: 'Ziele', sub: 'Spar- und Budgetziele.' },
     { n: d.einstellungen ? 1 : 0, badge: '✓', href: '#/automationen', title: 'Einstellungen', sub: 'Gehaltstag, Schwellen, Berichte.' },
     { n: d.mqtt, href: '#/automationen', title: 'MQTT-Werte', sub: 'Eigene Werte für Home Assistant & Co.' },
+    { n: d.companion ? 1 : 0, badge: '✓', href: '#/wiederkehrend?karte=r-companion', title: 'Verbindung zum Paperless Companion', sub: 'Adresse und API-Token (Wiederkehrend → „Aus dem Paperless Companion“).' },
     { n: d.wiederkehrend.eigene + d.wiederkehrend.ausgeblendet + d.wiederkehrend.vertraege, href: '#/wiederkehrend', title: 'Wiederkehrende Zahlungen',
       sub: `${plural(d.wiederkehrend.eigene, 'eigene', 'eigene')}, ${plural(d.wiederkehrend.ausgeblendet, 'ausgeblendete', 'ausgeblendete')}, ${plural(d.wiederkehrend.vertraege, 'Vertragsangabe', 'Vertragsangaben')} (Kündigungsfrist …).` },
     { n: d.gruppen.anzahl, href: '#/labor', title: 'Gruppen im Kategorien-Labor', sub: Object.entries(st).map(([k, v]) => `${v} ${k === 'uebernommen' ? 'übernommen' : k}`).join(', ') + (d.gruppen.papierkorb ? ` · ${d.gruppen.papierkorb} im Papierkorb` : '') },

@@ -296,6 +296,42 @@ export function salaryMonth(t0 = today()) {
   return { end, next: addDays(end, 1) };
 }
 
+// ---------------------------------------------------------------------------
+// Paperless Companion: offene Rechnungen, Nachzahlungen, Vorauszahlungen (lib/companion.js) – nur Ausgaben.
+let companionCache = null; // { at, promise }
+export function loadCompanion(fresh = false) {
+  if (fresh || !companionCache || Date.now() - companionCache.at > 60_000) {
+    companionCache = { at: Date.now(), promise: fetch(`/local/companion${fresh ? '?frisch=1' : ''}`, { headers: { 'X-No-Cache': '1' } })
+      .then((r) => r.json()).catch((err) => ({ eingerichtet: false, posten: [], fehler: err.message })) };
+  }
+  return companionCache.promise;
+}
+export const COMPANION_ART = { rechnung: 'Rechnung', nachzahlung: 'Nachzahlung', vorauszahlung: 'Vorauszahlung' };
+/**
+ * Posten des Companions als Termine bis „end“ (überfällige mit Datum heute), im Format der erkannten Zahlungen
+ * (name, amount, rhythm …). Schon als regelmäßige Zahlung erkannte (Termin ±10 Tage, Betrag ±5 %) → dup.
+ */
+export function companionEvents(c, recurringItems, t0, end) {
+  if (!c?.posten?.length) return [];
+  const regular = upcomingBetween(recurringItems, addDays(t0, -10), addDays(end, 10));
+  return c.posten.filter((p) => p.betrag).map((p) => {
+    const due = parseDate(p.faellig);
+    const overdue = due < t0;
+    const date = overdue ? t0 : due;
+    const dup = regular.find((r) => Math.abs((r.date - due) / DAY) <= 10 && Math.abs(r.amount - p.betrag) <= Math.max(1, p.betrag * 0.05));
+    return {
+      name: p.titel, amount: p.betrag, code: 'EUR', date, due, overdue, category: COMPANION_ART[p.art] || 'Rechnung', via: null,
+      rhythm: { label: 'einmalig' }, changed: false, companion: p, href: c.link && p.link ? `${c.link}${p.link}` : null, dup: dup ? dup.name : null,
+    };
+  }).filter((e) => e.date <= end);
+}
+/** Kleines Etikett „aus dem Companion“ (mit Link) für Listen. */
+export function companionBadge(e) {
+  const p = e.companion;
+  const label = `${e.overdue ? 'überfällig · ' : ''}${COMPANION_ART[p.art] || 'Rechnung'}${p.teilbezahlt ? ' · Rest' : ''}`;
+  return ` <a class="badge${e.overdue ? ' bad' : ''}" ${e.href ? `href="${esc(e.href)}" target="_blank" rel="noopener"` : ''} title="Aus dem Paperless Companion${p.rechnungsnr ? ` – Nr. ${esc(p.rechnungsnr)}` : ''}${e.overdue ? ` – fällig war ${fmtDate(e.due)}` : ''}">${esc(label)}</a>`;
+}
+
 export async function recurring(view, { params }) {
   const kind = params.get('art') === 'einnahmen' ? 'income' : 'expense';
   const showAll = params.get('alle') === '1';
@@ -348,6 +384,7 @@ export async function recurring(view, { params }) {
       <section class="card span-3" id="r-next"></section>
       ${card('r-forecast', 'Kontostand-Vorschau', { meta: '<span id="r-forecast-meta"></span>' })}
       ${card('r-soon', kind === 'income' ? 'Demnächst erwartet' : 'Demnächst fällig', { filter: true, meta: `<span class="chips small" role="group" aria-label="Zeitraum"><a class="chip" href="${hrefWith({ tage: 'gehalt' })}" aria-pressed="${toSalary}" title="Bis zum Ende des Gehaltsmonats – Gehaltstag ${payday()}. (einstellbar über die Zeitraum-Auswahl oben)">bis Gehalt</a>${RANGES.map((d) => `<a class="chip" href="${hrefWith({ tage: String(d) })}" aria-pressed="${d === days}">${d} Tage</a>`).join('')}</span>` })}
+      ${kind === 'expense' ? card('r-companion', 'Aus dem Paperless Companion', { meta: '<span id="r-companion-meta"></span>' }) : ''}
       ${card('r-table', kind === 'income' ? 'Regelmäßige Einnahmen' : 'Regelmäßige Zahlungen', { filter: true, meta: '<span id="r-meta"></span>' })}
       ${card('r-contracts', 'Verträge & Kündigungsfristen', { span: kind === 'expense' ? 'span-6' : 'span-12', meta: '<span id="r-contracts-meta"></span>' })}
       ${kind === 'expense' ? card('r-reserve', 'Rücklage für seltene Zahlungen', { span: 'span-6', meta: 'vierteljährlich und seltener' }) : ''}
@@ -415,14 +452,18 @@ export async function recurring(view, { params }) {
     const active = list.filter((r) => r.active).length;
     el.innerHTML = stat('Erkannt', String(active), sub(`${list.length - active} vermutlich beendet`));
   });
-  tile('r-next', (el, list) => {
-    const soon = upcomingBetween(list, t0, soonEnd);
+  // Companion-Posten (nur Ausgaben, ohne Rhythmus-Filter); schon als Abo erkannte zählen nicht doppelt
+  const companion = kind === 'expense' ? loadCompanion() : Promise.resolve(null);
+  const withCompanion = (list, c) => [...upcomingBetween(list, t0, soonEnd), ...(rhythms.size ? [] : companionEvents(c, list, t0, soonEnd).filter((e) => !e.dup))]
+    .sort((a, b) => a.date - b.date);
+  fill($('r-next'), () => Promise.all([filtered, companion]), (el, [list, c]) => {
+    const soon = withCompanion(list, c);
     el.innerHTML = stat(toSalary ? `Bis zum Gehalt (${fmtDate(sal.next, { day: '2-digit', month: '2-digit' })})` : `Nächste ${days} Tage`, money(sum(soon, (r) => r.amount), mainCurrency(soon, 'code')), sub(`${soon.length} erwartete ${word}`));
-  });
+  }, skeleton(2, 22));
 
   // ---- Demnächst fällig: Termine nach Datum, Zwischensumme je Monat, laufende Summe ----
-  fill($('r-soon'), () => filtered, (el, list) => {
-    const soon = upcomingBetween(list, t0, soonEnd);
+  fill($('r-soon'), () => Promise.all([filtered, companion]), (el, [list, c]) => {
+    const soon = withCompanion(list, c);
     if (!soon.length) return (el.innerHTML = `<div class="empty">${soonIn.charAt(0).toUpperCase()}${soonIn.slice(1)} keine erwarteten ${word}${filterNote ? ` (${esc(filterNote)})` : ''}.</div>`);
     const code = mainCurrency(soon, 'code');
     const months = new Map();
@@ -442,15 +483,18 @@ export async function recurring(view, { params }) {
         return head + list2.map((r) => {
           running += r.amount;
           return `<tr>
-            <td class="date">${fmtDate(r.date, { weekday: 'short', day: '2-digit', month: '2-digit' })}<div class="flow">${rel(r.date)}</div></td>
-            <td><div class="desc">${esc(r.name)}</div><div class="flow">${esc(r.category || 'ohne Kategorie')}${r.via ? ` · über ${esc(r.via)}` : ''}</div></td>
+            <td class="date">${fmtDate(r.overdue ? r.due : r.date, { weekday: 'short', day: '2-digit', month: '2-digit' })}<div class="flow">${r.overdue ? '<span class="bad">überfällig</span>' : rel(r.date)}</div></td>
+            <td><div class="desc">${esc(r.name)}${r.companion ? companionBadge(r) : ''}</div><div class="flow">${esc(r.category || 'ohne Kategorie')}${r.via ? ` · über ${esc(r.via)}` : ''}${r.companion ? ' · aus dem Companion' : ''}</div></td>
             <td class="hide-sm">${esc(r.rhythm.label)}</td>
             <td class="num"><b>${money(r.amount, r.code)}</b>${r.changed ? `<div class="flow" title="Letzter Betrag weicht ab">zuletzt ${money(r.lastAmount, r.code)}</div>` : ''}</td>
             <td class="num hide-sm muted" title="Summe bis hier">Σ ${money(running, code)}</td></tr>`;
         }).join('');
       }).join('')}</tbody></table></div>
-      <div class="legend" style="margin-top:12px"><span>Erwartet aus dem bisherigen Rhythmus und dem üblichen Betrag – tatsächliche Termine können sich um ein paar Tage verschieben.</span></div>`;
+      <div class="legend" style="margin-top:12px"><span>Erwartet aus dem bisherigen Rhythmus und dem üblichen Betrag – tatsächliche Termine können sich um ein paar Tage verschieben.${c?.posten?.length ? ' Dazu offene Rechnungen, Nach- und Vorauszahlungen aus dem Paperless Companion (überfällige zählen ab heute).' : ''}</span></div>`;
   }, skeleton(5));
+
+  // ---- Aus dem Paperless Companion: Liste aller Posten + Verbindung einrichten ----
+  if (kind === 'expense') companionCard($('r-companion'), $('r-companion-meta'), data, t0);
 
   // ---- Tabelle mit Auswahl und Summen ----
   const PICK_KEY = `ffd-recurring-pick-${kind}`;
@@ -662,11 +706,13 @@ async function forecastCard(el, meta, t0) {
   let inc;
   let accounts;
   let recent;
+  let companionData;
   try {
-    [exp, inc, accounts, recent] = await Promise.all([
+    [exp, inc, accounts, recent, companionData] = await Promise.all([
       loadRecurring('expense'), loadRecurring('income'),
       api.getAll('accounts', { type: 'asset' }),
       api.getAll('transactions', { start: addDays(t0, -90), end: t0, type: 'withdrawal' }).then(api.flattenTransactions),
+      loadCompanion(),
     ]);
   } catch (err) {
     el.innerHTML = `<div class="empty">Konnte nicht geladen werden: ${esc(err.message)}</div>`;
@@ -694,8 +740,11 @@ async function forecastCard(el, meta, t0) {
     const salary = [...incomes].sort((a, b) => b.amount - a.amount)[0];
     // monat: letzter Tag vor dem nächsten Gehaltstag (Einstellung) · gehalt: bis zum erkannten Gehaltseingang auf diesem Konto
     const end = range === 'monat' ? sal.end : range === 'gehalt' ? (salary?.next || addDays(t0, 30)) : addDays(t0, Number(range) - 1);
+    // Companion-Posten haben kein Konto: sie zählen beim Hauptkonto (dem mit den meisten regelmäßigen Zahlungen)
+    const fromCompanion = accId === fallback ? companionEvents(companionData, exp.items.filter((r) => r.active), t0, end).filter((e) => !e.dup) : [];
     const events = [
       ...upcomingBetween(expenses, t0, end).map((r) => ({ date: r.date, name: r.name, amount: -r.amount, r })),
+      ...fromCompanion.map((e) => ({ date: e.date, name: e.name, amount: -e.amount, r: e })),
       ...upcomingBetween(incomes, t0, end).map((r) => ({ date: r.date, name: r.name, amount: r.amount, r })),
     ].sort((a, b) => a.date - b.date || a.amount - b.amount);
     // übrige Ausgaben: was in den letzten 90 Tagen vom Konto ging, abzüglich der regelmäßigen (hochgerechnet)
@@ -738,9 +787,9 @@ async function forecastCard(el, meta, t0) {
       <div class="chart-box"><canvas aria-label="Kontostand-Vorschau"></canvas></div>
       <details class="r-fc-events"><summary>${events.length} erwartete Buchungen bis ${fmtDate(end)}${variable ? ` + ca. ${money(perDay * Math.max(0, points.length - 1), code)} übrige Ausgaben` : ''}</summary>
         <div class="table-wrap"><table><tbody>${events.map((e) => `<tr style="cursor:default"><td class="date">${fmtDate(e.date, { weekday: 'short', day: '2-digit', month: '2-digit' })}</td>
-          <td>${esc(e.name)}<div class="flow">${esc(e.r.rhythm.label)}</div></td><td class="num ${e.amount > 0 ? 'pos' : ''}">${money(e.amount, code, { signed: true })}</td></tr>`).join('') || '<tr><td>keine</td></tr>'}</tbody></table></div>
+          <td>${esc(e.name)}${e.r.companion ? companionBadge(e.r) : ''}<div class="flow">${esc(e.r.companion ? 'aus dem Paperless Companion' : e.r.rhythm.label)}</div></td><td class="num ${e.amount > 0 ? 'pos' : ''}">${money(e.amount, code, { signed: true })}</td></tr>`).join('') || '<tr><td>keine</td></tr>'}</tbody></table></div>
       </details>
-      <div class="legend" style="margin-top:10px"><span>Grundlage: aktueller Kontostand in Firefly und die erkannten bzw. von dir angelegten regelmäßigen Buchungen dieses Kontos${variable ? ', dazu der Tagesdurchschnitt der übrigen Ausgaben der letzten 90 Tage' : ''}. Umbuchungen zwischen eigenen Konten sind nicht enthalten; was heute fällig ist, kann schon gebucht sein.</span></div>`;
+      <div class="legend" style="margin-top:10px"><span>Grundlage: aktueller Kontostand in Firefly und die erkannten bzw. von dir angelegten regelmäßigen Buchungen dieses Kontos${fromCompanion.length ? ', offene Rechnungen und Vorauszahlungen aus dem Paperless Companion' : ''}${variable ? ', dazu der Tagesdurchschnitt der übrigen Ausgaben der letzten 90 Tage' : ''}. Umbuchungen zwischen eigenen Konten sind nicht enthalten; was heute fällig ist, kann schon gebucht sein.</span></div>`;
     const step = Math.max(1, Math.ceil(points.length / 90));
     const shown = points.filter((_, i, arr) => i % step === 0 || i === arr.length - 1);
     lineChart(el.querySelector('canvas'), { labels: shown.map(([d]) => d), series: [{ label: acc.attributes.name, data: shown.map(([, v]) => Math.round(v * 100) / 100), color: seriesColor(low.value < 0 ? 1 : 0) }], currency: code });
@@ -763,4 +812,86 @@ async function forecastCard(el, meta, t0) {
     draw();
   });
   draw();
+}
+
+// ---------------------------------------------------------------------------
+// Karte „Aus dem Paperless Companion“: alle offenen Posten (auch nach dem Zeitraum oben) und die Verbindung.
+
+function companionCard(el, meta, data, t0) {
+  const headers = { 'Content-Type': 'application/json', 'X-Requested-With': 'firefly-dashboard' };
+  let note = '';
+  const form = (c) => {
+    const e = c?.einstellung || {};
+    if (e.ausUmgebung) return `<p class="muted small-text">Verbindung per Umgebungsvariable (COMPANION_URL${e.token ? ', COMPANION_TOKEN' : ''}): ${esc(e.url)}</p>`;
+    return `<details class="r-hidden"${c?.eingerichtet && !c.fehler ? '' : ' open'}><summary>${c?.eingerichtet ? 'Verbindung ändern' : 'Verbindung einrichten'}</summary>
+      <form class="r-comp-form">
+        <label>Adresse des Companions<input class="input" name="url" value="${esc(e.url || '')}" placeholder="http://192.168.0.X:8000" inputmode="url"></label>
+        <label>API-Token<input class="input" name="token" type="password" autocomplete="off" placeholder="${e.token ? 'gespeichert – leer lassen zum Behalten' : 'API_TOKEN aus dem Companion'}"></label>
+        <label>Adresse für Links <span class="muted">(optional)</span><input class="input" name="publicUrl" value="${esc(e.publicUrl || '')}" placeholder="wenn im Browser anders als oben"></label>
+        <div><button class="btn small primary" type="submit">Speichern und prüfen</button>${c?.eingerichtet ? ' <button class="link-btn" type="button" data-comp-remove>Verbindung entfernen</button>' : ''}</div>
+      </form>
+      <p class="muted small-text">Im Companion: Umgebungsvariable <code>API_TOKEN</code> setzen (siehe dessen README). Das Token liegt danach nur auf dem Dashboard-Server (DATA_DIR/companion.json).</p></details>`;
+  };
+  const render = async (fresh = false) => {
+    const [c, rec] = await Promise.all([loadCompanion(fresh), data.catch(() => ({ items: [] }))]);
+    if (!el.isConnected) return;
+    if (!c.eingerichtet) {
+      meta.textContent = 'nicht verbunden';
+      el.innerHTML = `<p class="muted" style="margin-top:0">Offene Rechnungen, Nach- und Vorauszahlungen aus dem <b>Paperless Companion</b> erscheinen dann unter „Demnächst fällig“, in der Kontostand-Vorschau und in den Hinweisen der Übersicht – gepflegt werden sie nur im Companion (auch „Rechnung ohne Dokument“).</p>${note}${form(c)}`;
+      return;
+    }
+    const events = companionEvents(c, rec.items.filter((r) => r.active), t0, addDays(t0, 366));
+    const noAmount = c.posten.filter((p) => !p.betrag);
+    const total = sum(events.filter((e) => !e.dup), (e) => e.amount);
+    const overdue = events.filter((e) => e.overdue);
+    meta.textContent = `${events.length} offen${overdue.length ? ` · ${overdue.length} überfällig` : ''}`;
+    el.innerHTML = `${c.fehler ? `<div class="cm-note bad">${esc(c.fehler)}${c.stand ? ` – letzter Stand vom ${fmtDate(c.stand)}` : ''}</div>` : ''}${note}
+      ${events.length ? `<div class="r-soon-total"><b>${money(total, 'EUR')}</b> <span class="muted">offen laut Companion${events.some((e) => e.dup) ? ' (ohne die schon als Abo erkannten)' : ''}</span></div>
+        <div class="table-wrap"><table class="r-soon"><tbody>${events.map((e) => `<tr style="cursor:default">
+          <td class="date">${fmtDate(e.due, { weekday: 'short', day: '2-digit', month: '2-digit' })}<div class="flow">${e.overdue ? '<span class="bad">überfällig</span>' : `in ${Math.round((e.due - t0) / DAY)} Tagen`}</div></td>
+          <td><div class="desc">${e.href ? `<a href="${esc(e.href)}" target="_blank" rel="noopener">${esc(e.name)}</a>` : esc(e.name)}${companionBadge(e)}${e.companion.ohneDokument ? ' <span class="badge">ohne Dokument</span>' : ''}</div>
+            <div class="flow">${[e.companion.empfaenger && e.companion.empfaenger !== e.name ? e.companion.empfaenger : '', e.companion.zahlungsart === 'debit' ? 'Lastschrift' : e.companion.zahlungsart === 'transfer' ? 'Überweisung' : '', e.companion.rechnungsnr ? `Nr. ${e.companion.rechnungsnr}` : '', e.dup ? `schon als regelmäßige Zahlung „${e.dup}“ erkannt – zählt nicht doppelt` : ''].filter(Boolean).map(esc).join(' · ')}</div></td>
+          <td class="num"><b class="${e.dup ? 'muted' : ''}">${money(e.amount, 'EUR')}</b></td></tr>`).join('')}</tbody></table></div>`
+    : c.fehler ? '' : '<div class="empty">Im Companion ist gerade nichts offen.</div>'}
+      ${noAmount.length ? `<p class="muted small-text">${noAmount.length} Posten ohne Betrag (nur im Companion sichtbar): ${noAmount.slice(0, 4).map((p) => esc(p.titel)).join(', ')}</p>` : ''}
+      <p class="muted small-text">Stand ${c.stand ? new Date(c.stand).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '–'} · <button class="link-btn" type="button" data-comp-refresh>neu laden</button>
+        · bezahlt wird im Companion erkannt (Abgleich mit Firefly) – dann verschwindet der Posten hier.</p>
+      ${form(c)}`;
+  };
+  el.addEventListener('submit', async (e) => {
+    if (!e.target.matches('.r-comp-form')) return;
+    e.preventDefault();
+    const f = new FormData(e.target);
+    note = '<p class="muted"><span class="spinner"></span> Prüfe die Verbindung …</p>';
+    el.querySelector('.r-comp-form button[type=submit]').disabled = true;
+    try {
+      const r = await fetch('/local/companion', { method: 'PUT', headers, body: JSON.stringify({ url: f.get('url'), token: f.get('token'), publicUrl: f.get('publicUrl') }) });
+      const body = await r.json();
+      if (!r.ok) throw new Error(body.message || `HTTP ${r.status}`);
+      note = body.fehler ? '' : `<div class="cm-note good">✓ Verbunden – ${body.posten.length} offene Posten.</div>`;
+      if (!body.fehler) {
+        loadCompanion(true);
+        window.dispatchEvent(new Event('ffd-rerender')); // „Demnächst fällig“, Vorschau usw. mit den neuen Posten
+        return;
+      }
+    } catch (err) {
+      note = `<div class="cm-note bad">${esc(err.message)}</div>`;
+    }
+    await render(true);
+  });
+  el.addEventListener('click', async (e) => {
+    if (e.target.closest('[data-comp-refresh]')) {
+      note = '';
+      return render(true);
+    }
+    if (e.target.closest('[data-comp-remove]')) {
+      if (!window.confirm('Verbindung zum Companion entfernen?')) return undefined;
+      await fetch('/local/companion', { method: 'DELETE', headers });
+      note = '';
+      return render(true);
+    }
+    return undefined;
+  });
+  el.innerHTML = skeleton(2);
+  render();
 }

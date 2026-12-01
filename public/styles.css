@@ -1758,3 +1758,5 @@ details.cm-sugg:not([open]) { padding-bottom: 10px; }
   .arch-files td:nth-child(3) { margin-left: 30px; }
   .arch-files td.arch-acts { flex-basis: 100%; margin-left: 30px; }
 }
+.r-comp-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px 14px; align-items: end; margin-top: 10px; }
+.r-comp-form label { display: grid; gap: 4px; font-size: 13px; }

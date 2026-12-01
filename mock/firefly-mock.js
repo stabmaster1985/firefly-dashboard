@@ -731,6 +731,21 @@ http
         : () => ({ data: { type: 'categories', id: cat[1], attributes: { name } } });
     }
     if (url.pathname.startsWith('/ollama/')) return fakeOllama(req, res, url);
+    if (url.pathname === '/companion/api/faellig') {
+      // wie der Paperless Companion: offene Rechnungen, Vorauszahlungen (Token „demo-companion“)
+      if (req.headers.authorization !== 'Bearer demo-companion') {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ detail: 'Ungültiges Token' }));
+      }
+      const iso = (n) => { const d = addDays(today, n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+      const posten = [
+        { key: 'invoice:1', art: 'rechnung', titel: 'Stadtwerke', empfaenger: 'Stadtwerke', betrag: 78, faellig: iso(-12), ueberfaellig: true, zahlungsart: 'transfer', iban: null, rechnungsnr: 'RE-1', teilbezahlt: false, ohne_dokument: false, link: '/documents/1' },
+        { key: 'invoice:8', art: 'rechnung', titel: 'Fliesenleger Kachel', empfaenger: 'Fliesenleger Kachel', betrag: 450, faellig: iso(9), ueberfaellig: false, zahlungsart: 'transfer', iban: 'DE00 1203 0000 0000 2020 51', rechnungsnr: '2026-114', teilbezahlt: true, ohne_dokument: true, link: '/invoices/8' },
+        { key: 'notice:2:prepay', art: 'vorauszahlung', titel: 'Einkommensteuer-Vorauszahlung', empfaenger: 'Finanzamt Musterstadt', betrag: 850, faellig: iso(20), ueberfaellig: false, zahlungsart: 'transfer', iban: null, rechnungsnr: '123/456/78901', teilbezahlt: false, ohne_dokument: false, link: '/contracts/5' },
+      ];
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ version: 1, stand: new Date().toISOString(), posten }));
+    }
     if (url.pathname.startsWith('/webhook/')) {
       // Nachgebauter n8n-Webhook: antwortet mit dem, was ankam
       let body = '';

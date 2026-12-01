@@ -246,6 +246,12 @@ als frischere Alternative zur Standardoberfläche, wenn du deine Finanzen einfac
   Erreichbar über die Suche, „Top-Empfänger“ und die Buchungsdetails
 - **Als App aufs Handy** – installierbar (Startbildschirm), startet sofort und zeigt ohne
   Verbindung die zuletzt geladenen Daten
+- **Paperless Companion** (optional) – offene Rechnungen, Nach- und Vorauszahlungen aus dem
+  [Paperless Companion](https://github.com/stabmaster1985/paperless-companion) erscheinen unter „Demnächst
+  fällig“, in der Kontostand-Vorschau und in den Hinweisen der Übersicht. Gepflegt (und als bezahlt erkannt)
+  wird nur im Companion; was das Dashboard schon als regelmäßige Zahlung erkennt, zählt nicht doppelt.
+  Verbindung unter **Wiederkehrend → „Aus dem Paperless Companion“** (Adresse + `API_TOKEN` des Companions)
+  oder per `COMPANION_URL` / `COMPANION_TOKEN` (siehe `.env.example`).
 - **Automationen** – eigene Knöpfe für Webhooks, z. B. **n8n-Workflows**: in der Oberfläche
   anlegen (URL, Methode, Header, Body mit Platzhaltern wie `{{start}}`/`{{end}}`), testen und
   per Klick starten; Antwort und letzter Lauf werden angezeigt
