@@ -121,6 +121,9 @@ export function partyCheckCard(el, metaEl, { txs, editAction, monate = 24 }) {
       ${note ? `<div class="cm-note">${note}</div>` : ''}
       ${jobLine()}
       ${!results.length ? '<div class="empty">Keine Auffälligkeiten – die Gegenkonten passen zu den Buchungstexten. 🎉</div>' : !shown.length ? `<div class="empty">Nichts gefunden für „${esc(query)}“.</div>` : `
+      <div class="pc-selbar"><button type="button" class="btn small" data-pc-all="1"${busy ? ' disabled' : ''}>Alle ${searching ? 'gefundenen ' : ''}auswählen</button>
+        <button type="button" class="btn small" data-pc-all="0"${busy || !nSel ? ' disabled' : ''}>Alle abwählen</button>
+        <span class="muted">${nSel} ausgewählt</span></div>
       <div class="pc-list">${shown.map(({ r, groups }) => `
         <details class="pc-acc" data-acc="${esc(r.party)}"${openAcc.has(r.party) || searching ? ' open' : ''}>
           <summary><b>${esc(r.party)}</b> <span class="muted">· ${r.wrongCount} von ${r.total} Buchungen passen nicht zum Namen</span></summary>
@@ -340,6 +343,17 @@ export function partyCheckCard(el, metaEl, { txs, editAction, monate = 24 }) {
     const t = e.target.closest('button');
     if (!t) return;
     if (t.id === 'pc-send') return send();
+    if (t.dataset.pcAll !== undefined) {
+      // alle angezeigten Gruppen (bei einer Suche nur die gefundenen) an bzw. aus
+      const on = t.dataset.pcAll === '1';
+      const groups = results.flatMap((r) => r.groups.filter((g) => groupHits(r, g)));
+      for (const g of on ? groups : results.flatMap((r) => r.groups)) {
+        // ohne Händler im Text ist der Name nur eine Vermutung – die bleiben beim „Alle auswählen“ aus
+        picks.get(g.id).on = on && !g.unnamed && Boolean(picks.get(g.id).name?.trim());
+        g.txs.forEach((x) => off.delete(jid(x)));
+      }
+      return render();
+    }
     if (t.dataset.pcCatsugg) {
       picks.get(t.closest('[data-g]').dataset.g).cat = t.dataset.pcCatsugg;
       return render();

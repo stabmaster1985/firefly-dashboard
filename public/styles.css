@@ -1769,3 +1769,4 @@ details.cm-sugg:not([open]) { padding-bottom: 10px; }
 .rb-conf .title { white-space: normal; }
 .tx-rules { margin: 8px 0; font-size: 13px; }
 .rb-tx { padding: 8px 10px; border-radius: 8px; background: var(--surface-2); }
+.pc-selbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 0 0 10px; }
