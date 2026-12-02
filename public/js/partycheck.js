@@ -5,6 +5,7 @@
 // diesem Namen zu oder legt es an. Kategorie, Beschreibung und Tags bleiben.
 
 import * as api from './api.js';
+import { setCategoriesChunked } from './txedit.js';
 import { esc, money, fmtDate, storage, store } from './util.js';
 import { wrongParties } from './partycore.js';
 import { counterpartyOf } from './rules.js';
@@ -33,20 +34,27 @@ export function partyCheckCard(el, metaEl, { txs, editAction, monate = 24 }) {
   let busy = '';
 
   const allParties = [...new Set(txs.filter((t) => t.type === 'withdrawal').map(counterpartyOf).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de'));
+  const allCats = [...new Set(txs.map((t) => t.category_name).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de'));
+  /** Übliche Kategorie eines Empfängers (aus den Buchungen) – Vorschlag für die Korrektur. */
+  const usualCat = (name) => {
+    const m = new Map();
+    for (const t of txs) if (t.category_name && low(counterpartyOf(t)) === low(name)) m.set(t.category_name, (m.get(t.category_name) || 0) + 1);
+    return [...m].sort((a, b) => b[1] - a[1])[0]?.[0] || '';
+  };
   const jid = (t) => String(t.transaction_journal_id);
 
   function analyse() {
     results = wrongParties(txs.filter((t) => !done.has(jid(t))), { dismissed })
       .map((r) => ({ ...r, groups: r.groups.map((g) => ({ ...g, id: `${r.party}|${g.key}` })) }));
     const saved = loadNames();
-    for (const r of results) for (const g of r.groups) if (!picks.has(g.id)) picks.set(g.id, { on: !g.unnamed, name: saved[g.id] ?? g.suggestion, suggestion: g.suggestion }); // ohne Händlernamen: nur Vermutung → nicht vorab angehakt
+    for (const r of results) for (const g of r.groups) if (!picks.has(g.id)) picks.set(g.id, { on: !g.unnamed, name: saved[g.id] ?? g.suggestion, suggestion: g.suggestion, cat: '' }); // ohne Händlernamen: nur Vermutung → nicht vorab angehakt
   }
 
   /** Ausgewählte Buchungen mit ihrem neuen Empfänger. */
   const selected = () => results.flatMap((r) => r.groups.flatMap((g) => {
     const p = picks.get(g.id);
     if (!p?.on) return [];
-    return g.txs.filter((t) => !off.has(jid(t))).map((t) => ({ t, name: (txName.get(jid(t)) || p.name).trim() })).filter((x) => x.name);
+    return g.txs.filter((t) => !off.has(jid(t))).map((t) => ({ t, name: (txName.get(jid(t)) || p.name).trim(), cat: (p.cat || '').trim() })).filter((x) => x.name);
   }));
 
   /** Kategorien einer Gruppe, z. B. „Tanken 3×, ohne 1×“ – zeigt Widersprüche (Konto ATU, Text Hornbach, Kategorie Tanken). */
@@ -83,7 +91,8 @@ export function partyCheckCard(el, metaEl, { txs, editAction, monate = 24 }) {
     </div>
     <div data-pc-iban></div>
     <div data-pc-body></div>
-    <datalist id="pc-parties">${allParties.map((n) => `<option value="${esc(n)}">`).join('')}</datalist>`;
+    <datalist id="pc-parties">${allParties.map((n) => `<option value="${esc(n)}">`).join('')}</datalist>
+    <datalist id="pc-cats">${allCats.map((n) => `<option value="${esc(n)}">`).join('')}</datalist>`;
   const body = el.querySelector('[data-pc-body]');
   // Ursache: Gegenkonten mit der IBAN eines Zahlungsdienstleisters (aus dem CSV-Archiv erkannt, Server)
   const ibanBox = el.querySelector('[data-pc-iban]');
@@ -120,8 +129,8 @@ export function partyCheckCard(el, metaEl, { txs, editAction, monate = 24 }) {
         </details>`).join('')}</div>
       <div class="pc-actions">
         ${editAction
-    ? `<button type="button" class="btn primary" id="pc-send"${nSel && !busy ? '' : ' disabled'}>${nSel} Buchung${nSel === 1 ? '' : 'en'}: Empfänger korrigieren</button>
-          <span class="muted">Jede ausgewählte Buchung bekommt den eingetragenen Empfänger – als Auftrag auf dem Server über „${esc(editAction.name)}“, ohne IBAN; Kategorie, Beschreibung und Tags bleiben. Firefly nimmt das Konto mit diesem Namen oder legt es an.</span>`
+    ? `<button type="button" class="btn primary" id="pc-send"${nSel && !busy ? '' : ' disabled'}>${nSel} Buchung${nSel === 1 ? '' : 'en'}: Empfänger${selected().some((x) => x.cat) ? ' und Kategorie' : ''} korrigieren</button>
+          <span class="muted">Jede ausgewählte Buchung bekommt den eingetragenen Empfänger – als Auftrag auf dem Server über „${esc(editAction.name)}“, ohne IBAN. Ist bei der Gruppe eine Kategorie eingetragen, wird sie mit gesetzt; sonst bleiben Kategorie, Beschreibung und Tags. Firefly nimmt das Konto mit diesem Namen oder legt es an.</span>`
     : '<span class="muted">Zum Korrigieren eine Automation mit Auslöser „Kategorie übernehmen“ anlegen (Workflow n8n/firefly-buchung-bearbeiten.json).</span>'}
       </div>
       ${busy ? `<p class="muted">${esc(busy)}</p>` : ''}`}`;
@@ -146,6 +155,9 @@ export function partyCheckCard(el, metaEl, { txs, editAction, monate = 24 }) {
           <span class="pc-cats">${g.unnamed ? '' : `Kategorie: ${catSummary(g.txs)}`}${g.via ? ` · abgewickelt über <b>${esc(g.via)}</b> – dessen IBAN/Gläubiger-ID führt Firefly zum falschen Konto` : ''}</span></span></label>
       <div class="pc-fix"><span class="muted">neuer Empfänger</span>
         <input class="input" data-pc-name list="pc-parties" value="${esc(p.name)}" aria-label="Neuer Empfänger für ${esc(g.name)}"${busy ? ' disabled' : ''}>
+        <span class="muted">Kategorie</span>
+        <input class="input" data-pc-cat list="pc-cats" value="${esc(p.cat || '')}" placeholder="bleibt, wie sie ist" aria-label="Neue Kategorie für ${esc(g.name)}"${busy ? ' disabled' : ''}>
+        ${(() => { const u = usualCat(p.name); return u && low(u) !== low(p.cat) && g.txs.some((t) => low(t.category_name) !== low(u)) ? `<button type="button" class="chip small" data-pc-catsugg="${esc(u)}" title="Übliche Kategorie bei „${esc(p.name)}“">${esc(u)}?</button>` : ''; })()}
         <button type="button" class="link-btn" data-pc-show>${showTx ? 'Buchungen ausblenden' : `${g.txs.length === 1 ? 'Buchung' : `${g.txs.length} Buchungen`} ansehen`}</button>
         <button type="button" class="link-btn" data-pc-ok title="Fehlalarm: Gruppe wird NICHT korrigiert und nicht mehr angezeigt (gilt auf allen Geräten)">kein Fehler</button></div>
       ${showTx ? `<div class="table-wrap pc-txs"><table><tbody>${g.txs.map((t) => {
@@ -203,7 +215,8 @@ export function partyCheckCard(el, metaEl, { txs, editAction, monate = 24 }) {
 
   async function send() {
     const list = selected();
-    if (!list.length || !window.confirm(`Bei ${list.length} Buchung${list.length === 1 ? '' : 'en'} den Empfänger in Firefly ändern?\n\nDas läuft als Auftrag auf dem Server weiter – auch wenn du die Seite schließt.`)) return;
+    const withCat = list.filter((x) => x.cat && low(x.cat) !== low(x.t.category_name));
+    if (!list.length || !window.confirm(`Bei ${list.length} Buchung${list.length === 1 ? '' : 'en'} den Empfänger in Firefly ändern?${withCat.length ? `\nBei ${withCat.length} davon außerdem die Kategorie (${[...new Set(withCat.map((x) => x.cat))].slice(0, 4).join(', ')}).` : ''}\n\nDer Empfänger läuft als Auftrag auf dem Server weiter – auch wenn du die Seite schließt.${withCat.length ? ' Die Kategorien setzt diese Seite gleich danach (bitte offen lassen).' : ''}`)) return;
     busy = 'Übergebe den Auftrag an den Server …';
     render();
     const items = list.map(({ t, name }) => ({
@@ -239,6 +252,17 @@ export function partyCheckCard(el, metaEl, { txs, editAction, monate = 24 }) {
     analyse();
     render();
     watch();
+    if (withCat.length) {
+      busy = `Setze Kategorien … 0 von ${withCat.length}`;
+      render();
+      const r = await setCategoriesChunked(editAction, withCat.map(({ t, cat }) => ({ g: t.groupId, j: t.transaction_journal_id, kategorie: cat, alt: t.category_name, date: String(t.date).slice(0, 10), description: t.description, amount: t.amount })),
+        (msg) => { busy = msg; render(); });
+      busy = '';
+      note = r.ok === withCat.length ? `<span class="good">✓ Kategorie bei ${r.ok} Buchung${r.ok === 1 ? '' : 'en'} gesetzt.</span>`
+        : `<span class="bad">Kategorie nur bei ${r.ok} von ${withCat.length} gesetzt${r.error ? ` (${esc(r.error)})` : ''} – den Rest über „Buchungen“ bzw. Zuordnen nachholen.</span>`;
+      api.forget();
+      render();
+    }
   }
 
   // „toggle“ steigt nicht auf – daher in der Capture-Phase
@@ -258,6 +282,10 @@ export function partyCheckCard(el, metaEl, { txs, editAction, monate = 24 }) {
         closedTx.clear();
         render();
       }, 180);
+      return;
+    }
+    if (e.target.matches('[data-pc-cat]')) {
+      picks.get(e.target.closest('[data-g]').dataset.g).cat = e.target.value;
       return;
     }
     if (!e.target.matches('[data-pc-name]')) return;
@@ -297,6 +325,10 @@ export function partyCheckCard(el, metaEl, { txs, editAction, monate = 24 }) {
       rememberName(g.id, p);
       render();
     }
+    if (e.target.matches('[data-pc-cat]')) {
+      p.cat = e.target.value;
+      render();
+    }
   });
   function rememberName(id, p) {
     const all = loadNames();
@@ -308,6 +340,10 @@ export function partyCheckCard(el, metaEl, { txs, editAction, monate = 24 }) {
     const t = e.target.closest('button');
     if (!t) return;
     if (t.id === 'pc-send') return send();
+    if (t.dataset.pcCatsugg) {
+      picks.get(t.closest('[data-g]').dataset.g).cat = t.dataset.pcCatsugg;
+      return render();
+    }
     if (t.matches('[data-pc-openall], [data-pc-closeall]')) {
       const open = t.matches('[data-pc-openall]');
       results.forEach((r) => (open ? openAcc.add(r.party) : openAcc.delete(r.party)));

@@ -80,6 +80,39 @@ export async function runCleanupTask(action, typ, payload, was) {
     : `n8n antwortet mit ${res.status || 'Fehler'}: ${msg.slice(0, 160)}`);
 }
 
+/**
+ * Kategorien für viele Buchungen setzen (typ „kategorien_uebernehmen“) – kleine Pakete, weil ein Proxy vor n8n lange
+ * Anfragen mit 504 abbricht (n8n arbeitet dann meist weiter: kurz warten und in Firefly nachsehen).
+ * list: [{ g, j, kategorie, alt?, date?, description?, amount? }] → { ok, error }
+ */
+export async function setCategoriesChunked(action, list, progress = () => {}) {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const headers = { 'Content-Type': 'application/json', 'X-Requested-With': 'firefly-dashboard' };
+  let ok = 0;
+  let error = '';
+  for (let k = 0; k < list.length; k += 8) {
+    const part = list.slice(k, k + 8);
+    progress(`Setze Kategorien … ${k} von ${list.length}`);
+    const r = await runAction(action, {
+      typ: 'kategorien_uebernehmen',
+      aenderungen: part.map((x) => ({ transaction_group_id: x.g, transaction_journal_id: x.j, datum: x.date || null, beschreibung: x.description || null, betrag: x.amount ?? null, kategorie_alt: x.alt || null, kategorie: x.kategorie })),
+    }).catch((err) => ({ ok: false, response: err.message }));
+    if (r.ok) {
+      ok += part.length;
+      continue;
+    }
+    error = `HTTP ${r.status || '–'}`;
+    if (!r.status || [502, 503, 504, 524].includes(r.status)) {
+      progress('Zeitüberschreitung bei n8n – prüfe in Firefly, was angekommen ist …');
+      await sleep(30_000);
+      const c = await fetch('/local/autocat', { method: 'POST', headers, body: JSON.stringify({ pruefeKategorien: part.map((x) => ({ g: x.g, j: x.j, kategorie: x.kategorie })) }) })
+        .then((x) => (x.ok ? x.json() : null)).catch(() => null);
+      if (c && !c.fehler) ok += c.ok;
+    }
+  }
+  return { ok, error };
+}
+
 export const setTags = (action, t, tags, change = {}) =>
   runAction(action, { typ: 'tags_setzen', ...baseContext(t), tags, tag_hinzugefuegt: change.added ?? null, tag_entfernt: change.removed ?? null });
 
