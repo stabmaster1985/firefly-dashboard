@@ -92,12 +92,13 @@ export function partyCheckCard(el, metaEl, { txs, editAction, monate = 24 }) {
     ibanBox.innerHTML = d.konten?.length ? `<div class="pc-cause"><b>Ursache beheben:</b> ${d.konten.length === 1 ? 'Dieses Gegenkonto trägt' : 'Diese Gegenkonten tragen'} in Firefly die IBAN eines Zahlungsdienstleisters.
       Firefly ordnet beim Import jede Zahlung mit dieser IBAN dem Konto zu – auch die anderer Geschäfte. IBAN am Konto entfernen, dann landen neue Importe beim richtigen Händler:
       <ul>${d.konten.map((k) => `<li><b>${esc(k.name)}</b> – IBAN <code>${esc(k.iban.replace(/(.{4})/g, '$1 ').trim())}</code>${k.dienstleister ? ` von <b>${esc(k.dienstleister)}</b>` : ''}, in den Bank-CSVs bei ${k.anzahlHaendler} Händlern: ${k.haendler.slice(0, 5).map(esc).join(', ')}${ff ? ` · <a href="${esc(ff)}/accounts/edit/${encodeURIComponent(k.id)}" target="_blank" rel="noopener">in Firefly bearbeiten ↗</a>` : ''}</li>`).join('')}</ul>
-      <button type="button" class="link-btn" data-pc-iban-check>erneut prüfen</button> <span class="muted">(nach dem Entfernen der IBAN)</span></div>` : '';
+      <button type="button" class="link-btn" data-pc-iban-check>erneut prüfen</button> <span class="muted">(nach dem Entfernen der IBAN – frisch aus Firefly; die Liste hängt nur an der IBAN der Konten, nicht an den einzelnen Buchungen)</span></div>` : '';
   }).catch(() => {});
   ibanBox.addEventListener('click', (e) => {
     if (e.target.closest('[data-pc-iban-check]')) loadIbans(true);
   });
-  loadIbans();
+  // immer frisch aus Firefly – sonst stünde ein Konto nach dem Entfernen der IBAN noch stundenlang hier (Zwischenspeicher)
+  loadIbans(true);
 
   function render() {
     openAcc ||= new Set(results.length <= 5 ? results.map((r) => r.party) : []);
