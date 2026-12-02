@@ -1761,3 +1761,11 @@ details.cm-sugg:not([open]) { padding-bottom: 10px; }
 .r-comp-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px 14px; align-items: end; margin-top: 10px; }
 .r-comp-form label { display: grid; gap: 4px; font-size: 13px; }
 .r-contracts-list .title, .r-contracts-list .subtitle { white-space: normal; overflow: visible; text-overflow: clip; }
+.rb-search { display: flex; gap: 10px; align-items: center; margin: 8px 0 12px; }
+.rb-search .input { flex: 1; min-width: 0; }
+.rb-wrap { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; overflow-wrap: anywhere; }
+.rb-steps { margin: 6px 0 0; padding-left: 20px; font-size: 13px; }
+.rb-steps li { margin: 4px 0; }
+.rb-conf .title { white-space: normal; }
+.tx-rules { margin: 8px 0; font-size: 13px; }
+.rb-tx { padding: 8px 10px; border-radius: 8px; background: var(--surface-2); }

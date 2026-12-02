@@ -262,7 +262,15 @@ const categoryName = (id) => CATEGORIES[Number(id) - 1];
 const TAGS = [...new Set([...journals.flatMap((j) => j.tags), 'urlaub-2019'])].sort((a, b) => a.localeCompare(b, 'de'));
 const deletedTags = new Set();
 // Firefly-Regeln (eigene, nicht vom Dashboard) – für „Regeln und Import-Konfiguration prüfen“
+const RULE_GROUPS = [
+  { id: '1', title: 'Meine Regeln', order: 1 },
+  { id: '2', title: 'Dashboard: Händler → Kategorie (Zuordnen)', order: 2 },
+  { id: '3', title: 'Dashboard: Händler → Kategorie (Import)', order: 3 },
+];
 const RULES = [
+  // Widerspruch wie im echten Leben: Zuordnen sagt „Abos“ (nur ohne Kategorie), die alte Import-Zuordnung „Freizeit“ (immer)
+  { id: '3', groupId: '2', order: 1, title: 'Empfänger ist „Netflix“ → Abos', description: 'Zuordnen (Dashboard) · id:z-netflix', triggers: [{ type: 'destination_account_is', value: 'Netflix' }, { type: 'has_no_category', value: 'true' }, { type: 'transaction_type', value: 'withdrawal' }], actions: [{ type: 'set_category', value: 'Abos', order: 1, active: true, stop_processing: false }] },
+  { id: '4', groupId: '3', order: 1, title: 'Empfänger ist „Netflix“ → Freizeit', description: 'Aus der Import-Konfiguration (Dashboard) · id:i:netflix', triggers: [{ type: 'destination_account_is', value: 'Netflix' }], actions: [{ type: 'set_category', value: 'Freizeit', order: 1, active: true, stop_processing: false }] },
   { id: '1', group: 'Meine Regeln', title: 'Rossmann → Drogerie', triggers: [{ type: 'description_contains', value: 'ROSSMANN' }], actions: [{ type: 'set_category', value: 'Drogerie', order: 1, active: true, stop_processing: false }] },
   { id: '2', group: 'Meine Regeln', title: 'Kiosk → Zeitschriften', triggers: [{ type: 'description_contains', value: 'KIOSK' }], actions: [{ type: 'set_category', value: 'Zeitschriften', order: 1, active: true, stop_processing: false }, { type: 'add_tag', value: 'kiosk', order: 2, active: true, stop_processing: false }] },
 ];
@@ -489,7 +497,11 @@ const routes = {
   'insight/income/category': (q) => categoryInsight(q, 'deposit', 1),
   'insight/expense/tag': (q) => tagInsight(q, 'withdrawal', -1),
   'insight/income/tag': (q) => tagInsight(q, 'deposit', 1),
-  rules: (q) => paginate(RULES, q, (r) => ({ type: 'rules', id: r.id, attributes: { title: r.title, rule_group_id: '1', rule_group_title: r.group, active: true, triggers: r.triggers, actions: r.actions } })),
+  rules: (q) => paginate(RULES, q, (r) => {
+    const g = RULE_GROUPS.find((x) => x.id === (r.groupId || '1'));
+    return { type: 'rules', id: r.id, attributes: { title: r.title, description: r.description || '', rule_group_id: g.id, rule_group_title: g.title, order: r.order || Number(r.id), active: true, strict: true, stop_processing: false, triggers: r.triggers, actions: r.actions } };
+  }),
+  'rule-groups': (q) => paginate(RULE_GROUPS, q, (g) => ({ type: 'rule_groups', id: g.id, attributes: { title: g.title, order: g.order, active: true } })),
   tags: (q) => paginate(TAGS.filter((t) => !deletedTags.has(t)), q, (tag) => ({ type: 'tags', id: tagId(tag), attributes: { tag } })),
   'insight/income/no-category': (q) => {
     const [start, end] = range(q);

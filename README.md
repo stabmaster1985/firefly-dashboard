@@ -791,6 +791,13 @@ auf 12 Monate bis 10 Jahre ändern („Buchungen auswerten“, je Gerät gemerkt
   Automation „Kategorie übernehmen“ (`typ: kategorien_loeschen`, Zweig „Konten?“ – aktuelle Vorlage
   `n8n/firefly-buchung-bearbeiten.json` nötig). Je Zusammenführung zeigt die Liste den **Stand in
   Firefly** (noch Buchungen unter dem alten Namen? – dann „erneut übertragen“, auch für alle auf einmal).
+- **Wer setzt welche Kategorie?** (Aufräumen) – alle Firefly-Regeln an einer Stelle: Herkunft (Zuordnen,
+  Import-Konfiguration, Labor, Zusammenführen oder eigene), Ausführungsreihenfolge, Suche nach Händler/Text/Kategorie
+  mit Link zur Stelle, wo man die Regel ändert, und **Widersprüche** (gleicher Empfänger, verschiedene Kategorien –
+  mit dem Ergebnis, das am Ende herauskommt). Regeln aus der Import-Konfiguration greifen immer und überschreiben
+  darum oft die eigenen Zuordnungen; sie lassen sich hier einzeln oder alle auf einmal abschalten. In den
+  Buchungsdetails zeigt **„Welche Regeln setzen hier die Kategorie?“** Schritt für Schritt, was Firefly beim Import
+  mit dieser Buchung macht.
 - **Alte Kategorien in Regeln und Import** (Aufräumen) – findet Firefly-Regeln, die noch eine zusammengeführte
   oder gelöschte Kategorie setzen (und stellt sie per n8n um, `typ: regeln_aendern`), dieselben Fälle in den
   eigenen Zuordnungen, Labor-Regeln und im Import-Plan („Im Dashboard umstellen“) und in der Import-Konfiguration
