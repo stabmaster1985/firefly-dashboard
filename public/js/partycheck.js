@@ -35,12 +35,20 @@ export function partyCheckCard(el, metaEl, { txs, editAction, monate = 24 }) {
 
   const allParties = [...new Set(txs.filter((t) => t.type === 'withdrawal').map(counterpartyOf).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de'));
   const allCats = [...new Set(txs.map((t) => t.category_name).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de'));
-  /** Übliche Kategorie eines Empfängers (aus den Buchungen) – Vorschlag für die Korrektur. */
-  const usualCat = (name) => {
-    const m = new Map();
-    for (const t of txs) if (t.category_name && low(counterpartyOf(t)) === low(name)) m.set(t.category_name, (m.get(t.category_name) || 0) + 1);
-    return [...m].sort((a, b) => b[1] - a[1])[0]?.[0] || '';
-  };
+  /** Übliche Kategorie je Empfänger (einmal berechnet – Vorschlag für die Korrektur). */
+  const usualByParty = (() => {
+    const counts = new Map(); // Empfänger (klein) → Map(Kategorie → Anzahl)
+    for (const t of txs) {
+      if (!t.category_name) continue;
+      const k = String(counterpartyOf(t) || '').toLowerCase();
+      if (!k) continue;
+      if (!counts.has(k)) counts.set(k, new Map());
+      const m = counts.get(k);
+      m.set(t.category_name, (m.get(t.category_name) || 0) + 1);
+    }
+    return new Map([...counts].map(([k, m]) => [k, [...m].sort((a, b) => b[1] - a[1])[0][0]]));
+  })();
+  const usualCat = (name) => usualByParty.get(String(name || '').trim().toLowerCase()) || '';
   const jid = (t) => String(t.transaction_journal_id);
 
   function analyse() {
