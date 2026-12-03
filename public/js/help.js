@@ -67,6 +67,14 @@ export const PAGES = {
     firefly: READ_ONLY,
     cards: ['p-months', 'p-years', 'p-cats', 'p-tx'],
   },
+  settings: {
+    title: 'Einstellungen',
+    what: 'Alles Einstellbare an einer Stelle: Dashboard-Version und Updates, Gehaltstag und Schwelle für „große Ausgabe“, Verbindungen (Firefly, n8n, Paperless Companion, KI, MQTT) und Sicherung.',
+    app: 'Version: „Jetzt prüfen“ fragt GitHub; mit einer Automation „Dashboard aktualisieren“ gibt es hier den Update-Knopf. Ein verfügbares Update zeigt auch der Pfeil am Menüpunkt. Verbindungen zeigen ihren Stand und springen zur Einrichtung.',
+    firefly: READ_ONLY,
+    tips: ['Was gerade im Hintergrund läuft (Übertragung, Import-Prüfung, Kategorien setzen), steht oben in der Kopfzeile – Klick zeigt Details.'],
+    cards: [],
+  },
   localdata: {
     title: 'Nur im Dashboard',
     what: 'Was du im Dashboard angelegt hast, das nicht in Firefly steht – und was nach einer Neuinstallation mit leerem Datenordner fehlen würde. Dazu Sicherung herunterladen und zurückspielen.',

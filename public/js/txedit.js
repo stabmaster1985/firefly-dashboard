@@ -4,6 +4,7 @@
 
 import * as api from './api.js';
 import { esc } from './util.js';
+import { startTask } from './activity.js';
 
 let actionsPromise = null;
 /** Automationen einmal je Seitenaufruf laden. */
@@ -60,7 +61,8 @@ export async function deleteBookings(action, groupIds, info = {}) {
 /** Leere Kategorien in Firefly löschen (typ „kategorien_loeschen“, Zweig „Konten?“) – das Dashboard prüft vorher, dass sie leer sind. */
 export async function deleteCategories(action, ids, info = {}) {
   const list = [...new Set(ids.map(String))].filter((x) => /^\d+$/.test(x));
-  const res = await runAction(action, { typ: 'kategorien_loeschen', ids: list, ...info }).catch((err) => ({ ok: false, response: err.message }));
+  const task = startTask(`${list.length} Kategorie${list.length === 1 ? '' : 'n'} in Firefly löschen`);
+  const res = await runAction(action, { typ: 'kategorien_loeschen', ids: list, ...info }).catch((err) => ({ ok: false, response: err.message })).finally(() => task.done());
   if (res.ok) return res;
   const msg = String(res.response || '');
   const old = /Unbekannter typ|Nichts zu tun|kategorien_loeschen/i.test(msg) || res.status === 500;
@@ -71,7 +73,8 @@ export async function deleteCategories(action, ids, info = {}) {
 
 /** Weitere Aufträge im Zweig „Konten?“ (konten_loeschen, tags_loeschen, regeln_aendern …) – mit Hinweis bei alter Vorlage. */
 export async function runCleanupTask(action, typ, payload, was) {
-  const res = await runAction(action, { typ, ...payload }).catch((err) => ({ ok: false, response: err.message }));
+  const task = startTask(`Aufräumen in Firefly: ${was}`);
+  const res = await runAction(action, { typ, ...payload }).catch((err) => ({ ok: false, response: err.message })).finally(() => task.done());
   if (res.ok) return res;
   const msg = String(res.response || '');
   const old = /Unbekannter typ|Nichts zu tun/i.test(msg) || res.status === 500;
@@ -81,36 +84,67 @@ export async function runCleanupTask(action, typ, payload, was) {
 }
 
 /**
- * Kategorien für viele Buchungen setzen (typ „kategorien_uebernehmen“) – kleine Pakete, weil ein Proxy vor n8n lange
- * Anfragen mit 504 abbricht (n8n arbeitet dann meist weiter: kurz warten und in Firefly nachsehen).
- * list: [{ g, j, kategorie, alt?, date?, description?, amount? }] → { ok, error }
+ * Kategorien für viele Buchungen setzen (typ „kategorien_uebernehmen“) – gemeinsam für Zuordnen, Aufräumen und „Nur im
+ * Dashboard“. Kleine Pakete, Größe nach Antwortzeit (Ziel ~25 s): Ein Proxy vor n8n bricht lange Anfragen nach ~60 s mit
+ * 504 ab; n8n arbeitet dann meist weiter – kurz warten, in Firefly nachsehen, nur den Rest erneut (höchstens zweimal).
+ * Läuft, solange es dauert, in der Anzeige „Was gerade läuft“ (Kopfzeile) mit.
+ * list: [{ g, j, kategorie, alt?, date?, description?, amount? }]
+ * Rückgabe: { ok, total, last (letzte Fehlerantwort von n8n oder null), error, check (mit verify: Stichprobe aus Firefly) }
  */
-export async function setCategoriesChunked(action, list, progress = () => {}) {
+export async function setCategoriesChunked(action, list, progress = () => {}, { verify = false, label = 'Kategorien in Firefly setzen' } = {}) {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const headers = { 'Content-Type': 'application/json', 'X-Requested-With': 'firefly-dashboard' };
+  const check = (part) => fetch('/local/autocat', { method: 'POST', headers, body: JSON.stringify({ pruefeKategorien: part.map((x) => ({ g: x.g, j: x.j, kategorie: x.kategorie })) }) })
+    .then((x) => (x.ok ? x.json() : null)).catch(() => null);
+  const task = startTask(label);
+  const say = (msg) => {
+    task.update(msg);
+    progress(msg);
+  };
+  const total = list.length;
+  const queue = list.map((x) => ({ x, tries: 0 }));
   let ok = 0;
-  let error = '';
-  for (let k = 0; k < list.length; k += 8) {
-    const part = list.slice(k, k + 8);
-    progress(`Setze Kategorien … ${k} von ${list.length}`);
-    const r = await runAction(action, {
-      typ: 'kategorien_uebernehmen',
-      aenderungen: part.map((x) => ({ transaction_group_id: x.g, transaction_journal_id: x.j, datum: x.date || null, beschreibung: x.description || null, betrag: x.amount ?? null, kategorie_alt: x.alt || null, kategorie: x.kategorie })),
-    }).catch((err) => ({ ok: false, response: err.message }));
-    if (r.ok) {
-      ok += part.length;
-      continue;
-    }
-    error = `HTTP ${r.status || '–'}`;
-    if (!r.status || [502, 503, 504, 524].includes(r.status)) {
-      progress('Zeitüberschreitung bei n8n – prüfe in Firefly, was angekommen ist …');
+  let last = null;
+  let size = 8;
+  try {
+    while (queue.length) {
+      const part = queue.splice(0, size);
+      say(`Setze Kategorien … ${total - queue.length - part.length} von ${total}`);
+      const t0 = Date.now();
+      const r = await runAction(action, {
+        typ: 'kategorien_uebernehmen',
+        aenderungen: part.map(({ x }) => ({ transaction_group_id: x.g, transaction_journal_id: x.j, datum: x.date || null, beschreibung: x.description || null, betrag: x.amount ?? null, kategorie_alt: x.alt || null, kategorie: x.kategorie })),
+      }).catch((err) => ({ ok: false, response: err.message }));
+      if (r.ok) {
+        ok += part.length;
+        size = Math.max(2, Math.min(25, Math.round(size * 25_000 / Math.max(1000, Date.now() - t0))));
+        continue;
+      }
+      last = r;
+      const timeout = !r.status || [502, 503, 504, 524].includes(r.status);
+      if (!timeout) continue; // echter Fehler: nicht wiederholen
+      say(`Zeitüberschreitung bei n8n – prüfe in Firefly, was angekommen ist … (${total - queue.length - part.length} von ${total})`);
       await sleep(30_000);
-      const c = await fetch('/local/autocat', { method: 'POST', headers, body: JSON.stringify({ pruefeKategorien: part.map((x) => ({ g: x.g, j: x.j, kategorie: x.kategorie })) }) })
-        .then((x) => (x.ok ? x.json() : null)).catch(() => null);
-      if (c && !c.fehler) ok += c.ok;
+      let rest = part;
+      const c = await check(part.map((p) => p.x));
+      if (c && !c.fehler) {
+        const missing = new Set(c.fehlt.map((m) => String(m.j)));
+        rest = part.filter((p) => missing.has(String(p.x.j)));
+        ok += part.length - rest.length;
+      }
+      size = Math.max(2, Math.floor(size / 2));
+      queue.unshift(...rest.filter((p) => p.tries < 2).map((p) => ({ ...p, tries: p.tries + 1 })));
     }
+    let checked = null;
+    if (verify && ok) {
+      say('Prüfe in Firefly, ob die Kategorien angekommen sind …');
+      checked = await check(list);
+    }
+    const body = String(last?.response || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+    return { ok, total, last: ok < total ? last : null, error: last && ok < total ? `${last.status ? `HTTP ${last.status}` : 'keine Antwort'}${body ? `: ${body.slice(0, 120)}` : ''}` : '', check: checked };
+  } finally {
+    task.done();
   }
-  return { ok, error };
 }
 
 export const setTags = (action, t, tags, change = {}) =>

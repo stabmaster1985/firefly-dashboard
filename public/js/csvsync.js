@@ -191,6 +191,8 @@ export async function csvSync(view) {
   };
   function render() {
     const el = $('s-result');
+    // leer: Karte ausblenden – sie erscheint, sobald oben Dateien abgeglichen werden
+    el.closest('.card').hidden = !results.length;
     if (!results.length) {
       el.innerHTML = '<div class="empty">Noch keine Datei gewählt.</div>';
       return;
@@ -774,6 +776,7 @@ export async function csvSync(view) {
   function renderImport() {
     const el = $('s-import');
     const fresh = results.filter((r) => r.status === 'nicht-gefunden');
+    el.closest('.card').hidden = !results.length;
     if (!results.length) {
       el.innerHTML = '<div class="empty">Erst oben CSV-Dateien einlesen – dann stehen hier die Zeilen, die in Firefly noch fehlen.</div>';
       return;

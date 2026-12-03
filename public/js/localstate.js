@@ -3,7 +3,7 @@
 // selbst wieder? Dazu Sicherung herunterladen und zurückspielen.
 
 import { esc, money, fmtDate } from './util.js';
-import { actionFor, runAction } from './txedit.js';
+import { actionFor, setCategoriesChunked } from './txedit.js';
 
 const headers = { 'Content-Type': 'application/json', 'X-Requested-With': 'firefly-dashboard' };
 const plural = (n, one, many) => `${n.toLocaleString('de-DE')} ${n === 1 ? one : many}`;
@@ -197,38 +197,11 @@ function rows(list, okText = '') {
     ${none.length || okText ? `<p class="muted task-ok">${[okText, none.length ? `Nichts bei: ${none.map((r) => esc(r.title)).join(' · ')}` : ''].filter(Boolean).join('<br>')}</p>` : ''}`;
 }
 
-/**
- * Kategorien per Automation „Kategorie übernehmen“ setzen – kleine Pakete (ein Proxy vor n8n bricht lange Anfragen
- * mit 504 ab; n8n arbeitet dann meist weiter), danach frisch in Firefly nachsehen.
- */
+/** Kategorien per Automation „Kategorie übernehmen“ setzen – gemeinsame Logik (txedit.setCategoriesChunked). */
 async function setInFirefly(action, list, progress) {
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  const check = (part) => fetch('/local/autocat', { method: 'POST', headers, body: JSON.stringify({ pruefeKategorien: part.map((x) => ({ g: x.g, j: x.j, kategorie: x.dashboard })) }) })
-    .then((r) => (r.ok ? r.json() : null)).catch(() => null);
-  let ok = 0;
-  let error = '';
-  for (let k = 0; k < list.length; k += 8) {
-    const part = list.slice(k, k + 8);
-    progress(`Setze in Firefly … ${k} von ${list.length}`);
-    const r = await runAction(action, {
-      typ: 'kategorien_uebernehmen',
-      aenderungen: part.map((x) => ({ transaction_group_id: x.g, transaction_journal_id: x.j, datum: x.date, beschreibung: x.description, betrag: x.amount, kategorie_alt: null, kategorie: x.dashboard })),
-    }).catch((err) => ({ ok: false, response: err.message }));
-    if (r.ok) {
-      ok += part.length;
-      continue;
-    }
-    error = `HTTP ${r.status || '–'}`;
-    if (!r.status || [502, 503, 504, 524].includes(r.status)) {
-      progress('Zeitüberschreitung bei n8n – prüfe in Firefly, was angekommen ist …');
-      await sleep(30_000);
-      const c = await check(part);
-      if (c && !c.fehler) ok += c.ok;
-    }
-  }
-  progress('Prüfe in Firefly …');
-  const c = ok ? await check(list) : null;
-  return { ok, checked: c?.geprueft || 0, arrived: c?.ok || 0, error };
+  const r = await setCategoriesChunked(action, list.map((x) => ({ g: x.g, j: x.j, kategorie: x.dashboard, date: x.date, description: x.description, amount: x.amount })), progress,
+    { verify: true, label: 'Kategorien in Firefly setzen (Nur im Dashboard)' });
+  return { ok: r.ok, checked: r.check?.geprueft || 0, arrived: r.check?.ok || 0, error: r.error };
 }
 
 /** Einstellungen, die nur dieser Browser kennt (localStorage) – nicht in der Sicherung. */

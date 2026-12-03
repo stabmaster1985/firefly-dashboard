@@ -428,7 +428,7 @@ td.heat:hover { outline: 2px solid var(--text-primary); outline-offset: -2px; }
 .search { position: relative; display: flex; align-items: center; }
 .search > svg { position: absolute; left: 11px; width: 16px; height: 16px; fill: none; stroke: var(--text-muted); stroke-width: 2; stroke-linecap: round; pointer-events: none; }
 .search input {
-  height: 38px; width: 260px; border-radius: 10px; border: 1px solid var(--border);
+  height: 38px; width: clamp(140px, 14vw, 260px); border-radius: 10px; border: 1px solid var(--border);
   background: var(--surface-1); padding: 0 36px 0 34px;
 }
 .search input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
@@ -1772,3 +1772,26 @@ details.cm-sugg:not([open]) { padding-bottom: 10px; }
 .pc-selbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 0 0 10px; }
 .pc-rules { margin: 4px 0 0 28px; }
 .pc-txs tr[data-tx] { cursor: pointer; }
+/* Was gerade läuft (Kopfzeile) */
+.activity { position: relative; }
+.activity-btn { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--accent-soft); color: var(--accent); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; max-width: 200px; }
+.activity-btn.warn { background: color-mix(in srgb, var(--status-warning) 18%, transparent); color: var(--text-primary); }
+.activity-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.activity-pop { position: absolute; top: calc(100% + 6px); left: 0; z-index: 60; width: min(340px, 90vw); padding: 6px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface-1); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18); }
+.activity-item { display: grid; gap: 2px; padding: 8px 10px; border-radius: 8px; color: inherit; text-decoration: none; font-size: 13px; }
+.activity-item:hover { background: var(--accent-soft); }
+.activity-item span { color: var(--text-secondary); }
+@media (max-width: 600px) { .activity { position: static; } .activity-pop { position: fixed; top: 64px; left: 16px; right: 16px; width: auto; } }
+/* wenig Platz in der Kopfzeile: nur Kringel (+ Anzahl), Text im Aufklapp-Fenster */
+@media (max-width: 1440px) { .activity-btn { padding: 0 12px; } .activity-text { display: none; } .activity-count:not(:empty) { display: inline; } }
+.activity-count { display: none; }
+/* Einstellungen */
+.settings-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.settings-sub { white-space: normal !important; overflow: visible !important; overflow-wrap: anywhere; }
+#set-links .row { grid-template-columns: minmax(0, 1fr) auto; }
+#set-links .row .title { white-space: normal; }
+#set-links .row .btn { white-space: nowrap; justify-self: end; }
+@media (max-width: 760px) {
+  #set-links .row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  #set-links .row .btn { justify-self: start; }
+}

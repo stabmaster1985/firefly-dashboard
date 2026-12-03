@@ -264,13 +264,20 @@ als frischere Alternative zur Standardoberfläche, wenn du deine Finanzen einfac
   springt direkt hin, sonst Volltextsuche in den Buchungen
 - **Zeitraum** – Kalendermonate (Monat, Quartal, Jahr …), **Gehaltsmonate** oder ein **eigener
   Zeitraum** von–bis. Ein Gehaltsmonat beginnt am Gehaltstag (Standard: 24., änderbar über
-  „Gehaltstag ändern …“); fällt der aufs Wochenende, beginnt er am Freitag davor. Ist ein
+  „Gehaltstag ändern …“ oder unter Einstellungen); fällt der aufs Wochenende, beginnt er am Freitag davor. Ist ein
   Gehaltsmonat gewählt, rechnen auch Matrix, Monatsverläufe, Vergleich und Prognose in
   Gehaltsmonaten – so lässt sich Gehaltsmonat mit Gehaltsmonat vergleichen
 - **Vergleich** wahlweise mit der Vorperiode oder dem **Vorjahr**
 - **Monatsmatrix** – Feld anklicken zeigt die Buchungen dieser Kategorie in diesem Monat;
   Kategorien lassen sich filtern (mehrere mit Komma, z. B. `lebens, restaurant`) und zusammen
   auswerten; Tabelle und Matrix als **CSV-Export** für Excel
+- **Einstellungen** (Werkzeuge) – alles Einstellbare an einer Stelle: Dashboard-Version mit
+  Update-Knopf, Gehaltstag und Schwelle für „große Ausgabe“, Sicherung, und der Stand aller
+  Verbindungen (Firefly, n8n-Automationen, Paperless Companion, KI, MQTT) mit Sprung zur Einrichtung.
+- **Was gerade läuft** – oben in der Kopfzeile, auf jeder Seite: ein Kringel, solange etwas
+  arbeitet – die Übertragung auf dem Server (CSV-Abgleich, Gegenkonten), die Prüfung nach einem
+  Import, oder Kategorien, die gerade in Paketen nach Firefly gehen. Ein Klick zeigt den Stand und
+  führt zur passenden Seite; läuft etwas nur im Browser, fragt er vor dem Schließen nach.
 - **Hilfe überall** – ein **?** an jeder Karte und oben rechts für die ganze Seite erklärt jeweils:
   wofür es da ist, was im Dashboard passiert und was (nicht) in Firefly passiert. Die Seite
   `#/hilfe` sammelt alle Themen mit Suche
@@ -309,7 +316,7 @@ Monat“ am 19.), wird mit demselben Abschnitt davor verglichen (1.–19. des Vo
 
 Body leer lassen = alle Daten als JSON; im Body-Text fügt `{{daten}}` sie ebenfalls ein. Mit
 „Jetzt senden“ bzw. „Testen“ lässt sich das Ergebnis vorab ansehen. Gehaltstag und die Schwelle
-für „große Ausgabe“ stehen oben auf der Seite Automationen. Der erste Monatsabschluss wird zum
+für „große Ausgabe“ stehen unter **Einstellungen**. Der erste Monatsabschluss wird zum
 nächsten Monatswechsel verschickt, bestehende Warnungen beim Einrichten nicht nachträglich.
 
 Die Konfiguration speichert der Server in `DATA_DIR` (im Container `/data`): Automationen,
@@ -533,10 +540,10 @@ Repository geändert, behält das Update die lokale Fassung der Datei und meldet
    langer Zufallswert) und den Workflow aktivieren.
 
 **Update-Knopf im Dashboard:** Lege unter Automationen eine Automation mit Auslöser
-**Dashboard aktualisieren** und der Webhook-URL dieses Workflows an. Oben auf der Seite
-Automationen zeigt die Karte **Dashboard-Version** den laufenden Commit und – sobald es auf
+**Dashboard aktualisieren** und der Webhook-URL dieses Workflows an. Auf der Seite
+**Einstellungen** zeigt die Karte **Dashboard-Version** den laufenden Commit und – sobald es auf
 GitHub Neues gibt – die neuen Commits und den Knopf zum Aktualisieren; die Seite lädt nach dem
-Neustart von selbst neu. In der Seitenleiste erscheint dann „Update verfügbar“. Die Prüfung
+Neustart von selbst neu. In der Seitenleiste erscheint dann „Update verfügbar“ (und ein ↑ bei Einstellungen). Die Prüfung
 fragt höchstens einmal pro Stunde bei GitHub nach (`UPDATE_CHECK=0` schaltet sie ab,
 `UPDATE_REPO` wählt ein anderes Repository). Die Version schreibt der Docker-Build aus dem
 `.git`-Verzeichnis in die Datei `version.json`.

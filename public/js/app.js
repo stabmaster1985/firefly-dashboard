@@ -19,6 +19,8 @@ import { partyDetail } from './party.js';
 import { assignPage } from './zuordnen.js';
 import { tasksPage } from './tasks.js';
 import { localStatePage } from './localstate.js';
+import { settingsPage } from './settings.js';
+import { initActivity } from './activity.js';
 import { initNav, navRendered, resetSheet } from './nav.js';
 import { openHelp, helpPage } from './helpui.js';
 import { PAGES, CARDS, pageOfCard } from './help.js';
@@ -44,6 +46,7 @@ const ROUTES = {
   empfaenger: { view: merchants, title: 'Händler', nav: 'merchants', noPeriod: true, help: 'merchants' },
   fragen: { view: askPage, title: 'Fragen', nav: 'ask', noPeriod: true, help: 'ask' },
   datenstand: { view: localStatePage, title: 'Nur im Dashboard', nav: 'localdata', noPeriod: true, help: 'localdata' },
+  einstellungen: { view: settingsPage, title: 'Einstellungen', nav: 'settings', noPeriod: true, help: 'settings' },
   hilfe: { view: helpPage, title: 'Hilfe', nav: 'help', noPeriod: true },
 };
 const DETAIL = {
@@ -58,7 +61,7 @@ const titleEl = document.getElementById('page-title');
 // Bereiche mit eigener Farbe: Auswerten (blau), Daten pflegen (türkis), Labor (violett), Einstellungen (grau)
 const AREA = {
   overview: 'auswerten', categories: 'auswerten', tags: 'auswerten', merchants: 'auswerten', recurring: 'auswerten', transactions: 'auswerten',
-  accounts: 'auswerten', year: 'auswerten', ask: 'auswerten', assign: 'pflegen', tasks: 'pflegen', check: 'pflegen', csvsync: 'pflegen', cleanup: 'pflegen', lab: 'labor', actions: 'system', localdata: 'system', help: 'system',
+  accounts: 'auswerten', year: 'auswerten', ask: 'auswerten', assign: 'pflegen', tasks: 'pflegen', check: 'pflegen', csvsync: 'pflegen', cleanup: 'pflegen', lab: 'labor', actions: 'system', localdata: 'system', settings: 'system', help: 'system',
 };
 document.querySelectorAll('.nav a[data-route]').forEach((a) => (a.dataset.area = AREA[a.dataset.route] || 'auswerten'));
 const periodSelect = document.getElementById('period-select');
@@ -184,6 +187,7 @@ async function connect() {
       `Firefly III ${esc(about?.data?.version || '')}${email ? `<br>${esc(email)}` : ''}<div id="version-info"></div><div id="perf-info" class="perf"></div>`;
     updatePerf();
     versionBadge(document.getElementById('version-info'));
+    initActivity(document.getElementById('activity'));
     if (config.login && !document.querySelector('.nav-logout')) {
       // Abmelden: am Rechner unten in der Seitenleiste, am Handy im „Mehr“-Raster
       document.getElementById('instance-info').insertAdjacentHTML('beforeend', '<a href="logout" class="logout-link">Abmelden</a>');
@@ -416,6 +420,7 @@ const TASKS = [ // Aktionen ohne eigene Karte
   ['Buchungen in ein anderes Gegenkonto verschieben', 'buchungen', 'transactions', 'verschieben empfänger gegenkonto ändern sammelaktion'],
   ['Kategorie für mehrere Buchungen setzen', 'buchungen', 'transactions', 'sammelaktion mehrere kategorie setzen tag hinzufügen'],
   ['Automation einrichten (n8n)', 'automationen', 'actions', 'webhook n8n automation regeln anlegen kategorie übernehmen'],
+  ['Einstellungen: Gehaltstag, Update, Verbindungen', 'einstellungen', 'settings', 'einstellungen gehaltstag update version große ausgabe schwelle companion verbindung'],
   ['Sicherung herunterladen / zurückspielen', 'datenstand', 'localdata', 'sicherung backup export import neu installieren umzug verloren daten wiederherstellen'],
 ];
 const fold = (x) => String(x || '').toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss');

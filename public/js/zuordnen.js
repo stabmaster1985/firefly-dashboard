@@ -6,7 +6,7 @@
 import * as api from './api.js';
 import { money, esc, fmtDate, percent } from './util.js';
 import { card, skeleton, txAttrs, bindTxDetails, signedAmount, setFolded } from './common.js';
-import { actionFor, runAction, setCategory } from './txedit.js';
+import { actionFor, runAction, setCategory, setCategoriesChunked } from './txedit.js';
 import { toFireflyRules, splitLineHit, splitCond, normAmountSpec, showAmountSpec } from './rules.js';
 import { isoDate, today, storage, store } from './util.js';
 
@@ -282,55 +282,14 @@ export async function assignPage(view, { params } = {}) {
 
   /** Vorhandene Kategorien direkt umstellen (Automation „Kategorie übernehmen“) – in Paketen gegen Zeitüberschreitungen. */
   async function overwriteExisting(change) {
-    let ok = 0;
-    let last = null; // letzte Fehler-Antwort von n8n – für die Fehlersuche
-    // Kleine Pakete, Größe nach Antwortzeit (Ziel ~25 s): Ein Proxy vor n8n bricht lange Anfragen nach ~60 s mit 504 ab
-    let size = 8;
-    const queue = change.map((c) => ({ c, tries: 0 }));
-    const total = change.length;
-    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-    while (queue.length) {
-      const part = queue.splice(0, size);
-      ffBusy = `Setze Kategorien in Firefly … ${total - queue.length - part.length} von ${total}`;
-      renderFirefly();
-      const t0 = Date.now();
-      const r = await runAction(editAction, {
-        typ: 'kategorien_uebernehmen',
-        aenderungen: part.map(({ c }) => ({ transaction_group_id: c.transaction_group_id, transaction_journal_id: c.transaction_journal_id, datum: c.date, beschreibung: c.description, betrag: c.amount, kategorie_alt: c.alt, kategorie: c.kategorie })),
-      }).catch((err) => ({ ok: false, response: err.message }));
-      if (r.ok) {
-        ok += part.length;
-        size = Math.max(2, Math.min(25, Math.round(size * 25_000 / Math.max(1000, Date.now() - t0))));
-        continue;
-      }
-      last = r;
-      // Zeitüberschreitung (504 vom Proxy o. ä.): n8n arbeitet meist weiter – kurz warten, in Firefly nachsehen, Rest erneut
-      const timeout = !r.status || [502, 503, 504, 524].includes(r.status);
-      let rest = part;
-      if (timeout) {
-        ffBusy = `Zeitüberschreitung bei n8n – prüfe in Firefly, was angekommen ist … (${total - queue.length - part.length} von ${total})`;
+    // gemeinsame Logik (Pakete, 504-fest, Nachprüfung) – txedit.setCategoriesChunked
+    const r = await setCategoriesChunked(editAction, change.map((c) => ({ g: c.transaction_group_id, j: c.transaction_journal_id, kategorie: c.kategorie, alt: c.alt, date: c.date, description: c.description, amount: c.amount })),
+      (msg) => {
+        ffBusy = msg;
         renderFirefly();
-        await sleep(30_000);
-        const chk = await call('POST', { pruefeKategorien: part.map(({ c }) => ({ g: c.transaction_group_id, j: c.transaction_journal_id, kategorie: c.kategorie })) }).catch(() => null);
-        if (chk && !chk.fehler) {
-          const missing = new Set(chk.fehlt.map((x) => String(x.j)));
-          rest = part.filter(({ c }) => missing.has(String(c.transaction_journal_id)));
-          ok += part.length - rest.length;
-        }
-        size = Math.max(2, Math.floor(size / 2));
-      }
-      const again = rest.filter((x) => x.tries < 2).map((x) => ({ ...x, tries: x.tries + 1 }));
-      if (timeout) queue.unshift(...again);
-    }
-    // Nicht auf „200“ von n8n verlassen: in Firefly nachsehen, ob die Kategorie wirklich angekommen ist
-    let check = null;
-    if (ok) {
-      ffBusy = 'Prüfe in Firefly, ob die Kategorien angekommen sind …';
-      renderFirefly();
-      check = await call('POST', { pruefeKategorien: change.map((c) => ({ g: c.transaction_group_id, j: c.transaction_journal_id, kategorie: c.kategorie })) }).catch(() => null);
-      refreshLater([6_000, 20_000]); // der Server erneuert die Monate kurz nach der Änderung
-    }
-    return { ok, check, last: ok < change.length ? last : null, total: change.length };
+      }, { verify: true, label: 'Kategorien in Firefly setzen (Zuordnen)' });
+    if (r.ok) refreshLater([6_000, 20_000]); // der Server erneuert die Monate kurz nach der Änderung
+    return { ok: r.ok, check: r.check, last: r.last, total: r.total };
   }
   /** Ergebnis von overwriteExisting als Meldung (mit Hinweisen zur Fehlersuche). */
   function overwriteReport(r, what) {
