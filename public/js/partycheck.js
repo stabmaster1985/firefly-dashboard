@@ -6,6 +6,9 @@
 
 import * as api from './api.js';
 import { setCategoriesChunked } from './txedit.js';
+import { bindTxDetails } from './common.js';
+import { loadRuleBook } from './rulebook.js';
+import { simulate, sourceOf, SOURCES } from './ffrules.js';
 import { esc, money, fmtDate, storage, store } from './util.js';
 import { wrongParties } from './partycore.js';
 import { counterpartyOf } from './rules.js';
@@ -26,6 +29,7 @@ export function partyCheckCard(el, metaEl, { txs, editAction, monate = 24 }) {
   const picks = new Map(); // Gruppen-Kennung → { on, name, suggestion }
   const off = new Set(); // einzeln abgewählte Buchungen (Journal-ID) in angehakten Gruppen
   const txName = new Map(); // Journal-ID → eigener Empfänger für genau diese Buchung
+  const ruleCheck = new Map(); // Gruppe → 'laden' | Fehlertext | { name, kategorie, regel } – was die Regeln mit dem neuen Empfänger setzen
   const openTx = new Set(); // Gruppen mit sichtbaren Buchungen
   const closedTx = new Set(); // beim Suchen von Hand wieder zugeklappt
   let openAcc = null; // aufgeklappte Konten – bleiben beim Neuzeichnen offen
@@ -50,6 +54,7 @@ export function partyCheckCard(el, metaEl, { txs, editAction, monate = 24 }) {
   })();
   const usualCat = (name) => usualByParty.get(String(name || '').trim().toLowerCase()) || '';
   const jid = (t) => String(t.transaction_journal_id);
+  const txByJid = new Map(txs.map((t) => [jid(t), t]));
 
   function analyse() {
     results = wrongParties(txs.filter((t) => !done.has(jid(t))), { dismissed })
@@ -145,11 +150,43 @@ export function partyCheckCard(el, metaEl, { txs, editAction, monate = 24 }) {
     : '<span class="muted">Zum Korrigieren eine Automation mit Auslöser „Kategorie übernehmen“ anlegen (Workflow n8n/firefly-buchung-bearbeiten.json).</span>'}
       </div>
       ${busy ? `<p class="muted">${esc(busy)}</p>` : ''}`}`;
+    // Buchungen aufklappbar: Details, Ändern, „Welche Regeln setzen hier die Kategorie?“
+    bindTxDetails(body, (k) => txByJid.get(k));
     body.querySelectorAll('[data-pc-on]').forEach((box) => {
       const g = results.flatMap((r) => r.groups).find((x) => x.id === box.closest('[data-g]').dataset.g);
       const n = g.txs.filter((t) => !off.has(jid(t))).length;
       box.indeterminate = box.checked && n > 0 && n < g.txs.length;
     });
+  }
+
+  /** Ergebnis der Regel-Prüfung für den neuen Empfänger einer Gruppe. */
+  function ruleHtml(g, p) {
+    const c = ruleCheck.get(g.id);
+    if (!c) return '';
+    if (c === 'laden') return '<p class="muted small-text pc-rules"><span class="spinner"></span> Lese die Regeln aus Firefly …</p>';
+    if (typeof c === 'string') return `<p class="bad small-text pc-rules">${esc(c)}</p>`;
+    if (low(c.name) !== low(p.name.trim())) return ''; // Empfänger inzwischen geändert – neu prüfen
+    const src = c.regel ? SOURCES[sourceOf(c.regel.gruppe)] : null;
+    return `<p class="small-text pc-rules">Mit „${esc(c.name)}“ setzen die Firefly-Regeln: ${c.kategorie
+      ? `<b>${esc(c.kategorie)}</b> <span class="muted">(Regel „${esc(c.regel?.titel || '')}“${src ? ` · ${esc(src.label)}` : ''})</span>${low(c.kategorie) !== low(p.cat) ? ` <button type="button" class="chip small" data-pc-catsugg="${esc(c.kategorie)}">als Kategorie übernehmen</button>` : ' ✓'}`
+      : '<b>keine Kategorie</b> <span class="muted">– für diesen Empfänger gibt es noch keine Regel. Kategorie hier eintragen und danach unter Zuordnen als Regel übertragen.</span>'}
+      <span class="muted">· Gilt für künftige Importe; die Korrektur hier löst die Regeln nicht aus.</span></p>`;
+  }
+  async function checkRules(g) {
+    const p = picks.get(g.id);
+    const name = p.name.trim();
+    ruleCheck.set(g.id, 'laden');
+    render();
+    try {
+      const book = await loadRuleBook();
+      const t = { ...g.txs[0], destination_name: name, category_name: null };
+      const sim = simulate(book.regeln, t, { fromScratch: true });
+      const last = [...sim.schritte].reverse().find((x) => x.trifft && x.setzt !== null && x.nachher === sim.kategorie);
+      ruleCheck.set(g.id, { name, kategorie: sim.kategorie, regel: last?.regel || null });
+    } catch (err) {
+      ruleCheck.set(g.id, err.message);
+    }
+    render();
   }
 
   function groupHtml(g, searching) {
@@ -170,12 +207,14 @@ export function partyCheckCard(el, metaEl, { txs, editAction, monate = 24 }) {
         <input class="input" data-pc-cat list="pc-cats" value="${esc(p.cat || '')}" placeholder="bleibt, wie sie ist" aria-label="Neue Kategorie für ${esc(g.name)}"${busy ? ' disabled' : ''}>
         ${(() => { const u = usualCat(p.name); return u && low(u) !== low(p.cat) && g.txs.some((t) => low(t.category_name) !== low(u)) ? `<button type="button" class="chip small" data-pc-catsugg="${esc(u)}" title="Übliche Kategorie bei „${esc(p.name)}“">${esc(u)}?</button>` : ''; })()}
         <button type="button" class="link-btn" data-pc-show>${showTx ? 'Buchungen ausblenden' : `${g.txs.length === 1 ? 'Buchung' : `${g.txs.length} Buchungen`} ansehen`}</button>
-        <button type="button" class="link-btn" data-pc-ok title="Fehlalarm: Gruppe wird NICHT korrigiert und nicht mehr angezeigt (gilt auf allen Geräten)">kein Fehler</button></div>
+        <button type="button" class="link-btn" data-pc-ok title="Fehlalarm: Gruppe wird NICHT korrigiert und nicht mehr angezeigt (gilt auf allen Geräten)">kein Fehler</button>
+        ${p.name?.trim() ? `<button type="button" class="link-btn" data-pc-rules title="Nachspielen, welche Kategorie die Firefly-Regeln bei einer solchen Buchung mit dem neuen Empfänger setzen">Regeln mit „${esc(p.name.trim())}“ prüfen</button>` : ''}</div>
+      ${ruleHtml(g, p)}
       ${showTx ? `<div class="table-wrap pc-txs"><table><tbody>${g.txs.map((t) => {
         const on = p.on && !off.has(jid(t));
         const own = txName.get(jid(t));
         const hit = !w.length || w.every((x) => txHay(t).includes(x) || low(g.name).includes(x) || low(p.name).includes(x));
-        return `<tr data-tx="${esc(jid(t))}" class="${hit ? '' : 'pc-miss'}" style="cursor:default">
+        return `<tr data-tx="${esc(jid(t))}" tabindex="0" aria-expanded="false" class="${hit ? '' : 'pc-miss'}" title="Klick: Details und „Welche Regeln setzen hier die Kategorie?“">
           <td class="pick-cell"><input type="checkbox" data-pc-tx ${on ? 'checked' : ''}${busy ? ' disabled' : ''} aria-label="Diese Buchung korrigieren"></td>
           <td class="date">${fmtDate(t.date)}</td>
           <td><div class="desc">${esc(String(t.description || '').slice(0, 140))}</div>${t.notes ? `<div class="flow">${esc(String(t.notes).slice(0, 160))}</div>` : ''}
@@ -362,6 +401,7 @@ export function partyCheckCard(el, metaEl, { txs, editAction, monate = 24 }) {
       }
       return render();
     }
+    if (t.matches('[data-pc-rules]')) return checkRules(groupOf(t.closest('[data-g]').dataset.g));
     if (t.dataset.pcCatsugg) {
       picks.get(t.closest('[data-g]').dataset.g).cat = t.dataset.pcCatsugg;
       return render();

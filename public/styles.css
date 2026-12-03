@@ -1770,3 +1770,5 @@ details.cm-sugg:not([open]) { padding-bottom: 10px; }
 .tx-rules { margin: 8px 0; font-size: 13px; }
 .rb-tx { padding: 8px 10px; border-radius: 8px; background: var(--surface-2); }
 .pc-selbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 0 0 10px; }
+.pc-rules { margin: 4px 0 0 28px; }
+.pc-txs tr[data-tx] { cursor: pointer; }
