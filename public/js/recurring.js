@@ -136,7 +136,12 @@ export function detectRecurring(transactions, kind, levelKey = 'normal') {
         // typischer Tag im Monat (Median), damit Wochenend-Verschiebungen nicht wandern
         const anchorDay = Math.round(median(hit.list.map((t) => t.day.getDate())));
         let next = stepDate(last.day, hit.rhythm, anchorDay);
-        while (active && next < t0) next = stepDate(next, hit.rhythm, anchorDay);
+        // Termine zwischen letzter Buchung und heute: schon fällig, aber (noch) nicht in Firefly – siehe pendingDue
+        const missed = [];
+        while (active && next < t0) {
+          missed.push(next);
+          next = stepDate(next, hit.rhythm, anchorDay);
+        }
         const cats = new Map();
         hit.list.forEach((t) => t.category_name && cats.set(t.category_name, (cats.get(t.category_name) || 0) + 1));
         // Anzeigename: Gegenkonto – außer bei Zwischenhändlern (PayPal & Co.),
@@ -166,6 +171,7 @@ export function detectRecurring(transactions, kind, levelKey = 'normal') {
           last: last.day,
           lastAmount: last.amount,
           next: active ? next : null,
+          missed,
           anchorDay,
           active,
           perYear: (hit.amount * 365.25) / hit.rhythm.days,
@@ -314,10 +320,11 @@ export async function changeRecurring(body) {
 export async function loadRecurring(kind, levelKey = storage('ffd-recurring-level', 'normal')) {
   const t0 = today();
   const from = startOfMonth(t0, -24);
-  const [groups, cfg, cc] = await Promise.all([
+  const [groups, cfg, cc, recent] = await Promise.all([
     api.getAll('transactions', { start: from, end: t0, type: kind === 'income' ? 'deposit' : 'withdrawal' }),
     loadRecurringConfig(),
     kind === 'expense' ? loadCompanionContracts() : null,
+    api.getAll('transactions', { start: startOfMonth(t0, -3), end: t0 }).catch(() => []),
   ]);
   const txs = api.flattenTransactions(groups).filter((t) => t.type === (kind === 'income' ? 'deposit' : 'withdrawal'));
   const result = detectRecurring(txs, kind, levelKey);
@@ -327,8 +334,51 @@ export async function loadRecurring(kind, levelKey = storage('ffd-recurring-leve
   result.items = applyCompanionContracts(result.items, cc, kind, t0);
   result.cfg = cfg;
   result.from = from;
+  // Stand je Konto: letzte Buchung (alle Arten) – bis dahin ist importiert
+  result.bookedUntil = bookedUntil(api.flattenTransactions(recent));
   result.oldest = txs.length ? txs.reduce((m, t) => (String(t.date) < m ? String(t.date) : m), String(txs[0].date)) : null;
   return result;
+}
+
+/** Letzte Buchung je eigenem Konto (Quelle oder Ziel) und insgesamt: { byAccount: Map(id → Date), all: Date|null }. */
+function bookedUntil(txs) {
+  const byAccount = new Map();
+  let all = null;
+  for (const t of txs) {
+    const d = parseDate(String(t.date).slice(0, 10));
+    for (const id of [t.source_id, t.destination_id]) {
+      if (id && !(byAccount.get(String(id)) >= d)) byAccount.set(String(id), d);
+    }
+    if (!all || d > all) all = d;
+  }
+  return { byAccount, all };
+}
+
+/**
+ * Schon fällige Termine, die (noch) nicht in Firefly stehen – zählen ab heute mit, sonst rechnen „Demnächst fällig“ und die
+ * Vorschau zu günstig, wenn ein paar Tage nicht importiert wurde:
+ *  - „import“: Termin liegt nach der letzten Buchung des Kontos → vermutlich schon abgebucht, nur noch nicht importiert
+ *  - „spaet“: Konto ist aktuell, Termin erst wenige Tage vorbei → kommt vermutlich noch (Wochenende, Bank)
+ * Nur erkannte Zahlungen (von Hand angelegte und Companion-Verträge haben keine eigene letzte Buchung).
+ */
+export function pendingDue(items, booked, t0 = today()) {
+  const out = [];
+  for (const r of items) {
+    if (!r.active || !r.missed?.length) continue;
+    const until = (r.account && booked?.byAccount?.get(String(r.account.id))) || booked?.all || null;
+    for (const d of r.missed) {
+      if (r.until && d > r.until) continue;
+      if (!until || d > until) out.push({ ...r, date: t0, due: d, pending: 'import' });
+      else if ((t0 - d) / DAY <= Math.min(r.rhythm.tol || 3, 7)) out.push({ ...r, date: t0, due: d, pending: 'spaet' });
+    }
+  }
+  return out.sort((a, b) => a.due - b.due);
+}
+/** Kleines Etikett für einen schon fälligen Termin. */
+export function pendingBadge(r) {
+  return r.pending === 'import'
+    ? ` <span class="badge warn" title="Termin war am ${fmtDate(r.due)} – nach der letzten importierten Buchung dieses Kontos. Vermutlich schon abgebucht, nur noch nicht in Firefly; zählt ab heute mit.">noch nicht importiert</span>`
+    : ` <span class="badge" title="Termin war am ${fmtDate(r.due)}, das Konto ist bis dahin importiert, die Zahlung fehlt noch. Kommt vermutlich in den nächsten Tagen; zählt ab heute mit.">noch offen</span>`;
 }
 
 /** Erwartete Termine zwischen zwei Daten (für die Prognose im Detail). */
@@ -532,16 +582,18 @@ export async function recurring(view, { params }) {
   });
   // Companion-Posten (nur Ausgaben, ohne Rhythmus-Filter); schon als Abo erkannte zählen nicht doppelt
   const companion = kind === 'expense' ? loadCompanion() : Promise.resolve(null);
-  const withCompanion = (list, c) => [...upcomingBetween(list, t0, soonEnd), ...(rhythms.size ? [] : companionEvents(c, list, t0, soonEnd).filter((e) => !e.dup))]
-    .sort((a, b) => a.date - b.date);
-  fill($('r-next'), () => Promise.all([filtered, companion]), (el, [list, c]) => {
-    const soon = withCompanion(list, c);
+  // dazu schon fällige, aber noch nicht in Firefly stehende Termine (zählen ab heute)
+  const withCompanion = (list, c, booked) => [...pendingDue(list, booked, t0), ...upcomingBetween(list, t0, soonEnd), ...(rhythms.size ? [] : companionEvents(c, list, t0, soonEnd).filter((e) => !e.dup))]
+    .sort((a, b) => a.date - b.date || (a.due || a.date) - (b.due || b.date));
+  fill($('r-next'), () => Promise.all([filtered, companion, data]), (el, [list, c, d]) => {
+    const soon = withCompanion(list, c, d.bookedUntil);
     el.innerHTML = stat(toSalary ? `Bis zum Gehalt (${fmtDate(sal.next, { day: '2-digit', month: '2-digit' })})` : `Nächste ${days} Tage`, money(sum(soon, (r) => r.amount), mainCurrency(soon, 'code')), sub(`${soon.length} erwartete ${word}`));
   }, skeleton(2, 22));
 
   // ---- Demnächst fällig: Termine nach Datum, Zwischensumme je Monat, laufende Summe ----
-  fill($('r-soon'), () => Promise.all([filtered, companion]), (el, [list, c]) => {
-    const soon = withCompanion(list, c);
+  fill($('r-soon'), () => Promise.all([filtered, companion, data]), (el, [list, c, d]) => {
+    const soon = withCompanion(list, c, d.bookedUntil);
+    const pending = soon.filter((r) => r.pending);
     if (!soon.length) return (el.innerHTML = `<div class="empty">${soonIn.charAt(0).toUpperCase()}${soonIn.slice(1)} keine erwarteten ${word}${filterNote ? ` (${esc(filterNote)})` : ''}.</div>`);
     const code = mainCurrency(soon, 'code');
     const months = new Map();
@@ -561,14 +613,14 @@ export async function recurring(view, { params }) {
         return head + list2.map((r) => {
           running += r.amount;
           return `<tr>
-            <td class="date">${fmtDate(r.overdue ? r.due : r.date, { weekday: 'short', day: '2-digit', month: '2-digit' })}<div class="flow">${r.overdue ? '<span class="bad">überfällig</span>' : rel(r.date)}</div></td>
-            <td><div class="desc">${esc(r.name)}${r.companion ? companionBadge(r) : ''}</div><div class="flow">${esc(r.category || 'ohne Kategorie')}${r.via ? ` · über ${esc(r.via)}` : ''}${r.companion ? ' · aus dem Companion' : ''}</div></td>
+            <td class="date">${fmtDate(r.overdue || r.pending ? r.due : r.date, { weekday: 'short', day: '2-digit', month: '2-digit' })}<div class="flow">${r.overdue ? '<span class="bad">überfällig</span>' : r.pending ? '<span class="warn-text">schon fällig</span>' : rel(r.date)}</div></td>
+            <td><div class="desc">${esc(r.name)}${r.companion ? companionBadge(r) : ''}${r.pending ? pendingBadge(r) : ''}</div><div class="flow">${esc(r.category || 'ohne Kategorie')}${r.via ? ` · über ${esc(r.via)}` : ''}${r.companion ? ' · aus dem Companion' : ''}</div></td>
             <td class="hide-sm">${esc(r.rhythm.label)}</td>
             <td class="num"><b>${money(r.amount, r.code)}</b>${r.changed ? `<div class="flow" title="Letzter Betrag weicht ab">zuletzt ${money(r.lastAmount, r.code)}</div>` : ''}</td>
             <td class="num hide-sm muted" title="Summe bis hier">Σ ${money(running, code)}</td></tr>`;
         }).join('');
       }).join('')}</tbody></table></div>
-      <div class="legend" style="margin-top:12px"><span>Erwartet aus dem bisherigen Rhythmus und dem üblichen Betrag – tatsächliche Termine können sich um ein paar Tage verschieben.${c?.posten?.length ? ' Dazu offene Rechnungen, Nach- und Vorauszahlungen aus dem Paperless Companion (überfällige zählen ab heute).' : ''}</span></div>`;
+      <div class="legend" style="margin-top:12px"><span>Erwartet aus dem bisherigen Rhythmus und dem üblichen Betrag – tatsächliche Termine können sich um ein paar Tage verschieben.${pending.length ? ` Enthalten: ${pending.length} schon fällige Termine, die noch nicht in Firefly stehen (${money(sum(pending, (r) => r.amount), code)}) – „noch nicht importiert“: nach der letzten Buchung des Kontos, also vermutlich schon abgebucht; „noch offen“: Konto ist aktuell, die Zahlung kommt wohl noch. Nach dem nächsten Import verschwinden sie von selbst.` : ''}${c?.posten?.length ? ' Dazu offene Rechnungen, Nach- und Vorauszahlungen aus dem Paperless Companion (überfällige zählen ab heute).' : ''}</span></div>`;
   }, skeleton(5));
 
   // ---- Aus dem Paperless Companion: Liste aller Posten + Verbindung einrichten ----
@@ -585,7 +637,7 @@ export async function recurring(view, { params }) {
   }
   const savePicked = () => store(PICK_KEY, JSON.stringify([...picked]));
 
-  fill($('r-table'), () => data, (el, { items, stats, from, hidden }) => {
+  fill($('r-table'), () => data, (el, { items, stats, from, hidden, bookedUntil }) => {
     const rows = items.filter(inFilter);
     $('r-meta').textContent = `${rows.length} Einträge`;
     if (!rows.length) {
@@ -642,7 +694,7 @@ export async function recurring(view, { params }) {
       }
       const active = list.filter((r) => r.active);
       const c = mainCurrency(list, 'code');
-      const soon = upcomingBetween(active, t0, soonEnd);
+      const soon = [...pendingDue(active, bookedUntil, t0), ...upcomingBetween(active, t0, soonEnd)];
       bar.hidden = false;
       bar.innerHTML = `<span><b>${list.length}</b> ausgewählt</span>
         <span>je Monat <b>${money(sum(active, (r) => r.perYear) / 12, c)}</b></span>
@@ -853,7 +905,12 @@ async function forecastCard(el, meta, t0) {
     const end = range === 'monat' ? sal.end : range === 'gehalt' ? (salary?.next || addDays(t0, 30)) : addDays(t0, Number(range) - 1);
     // Companion-Posten haben kein Konto: sie zählen beim Hauptkonto (dem mit den meisten regelmäßigen Zahlungen)
     const fromCompanion = accId === fallback ? companionEvents(companionData, exp.items.filter((r) => r.active), t0, end).filter((e) => !e.dup) : [];
+    // schon fällig, aber noch nicht in Firefly (seit dem letzten Import des Kontos): zählt heute – steckt nicht im Kontostand
+    const pendingOut = pendingDue(expenses, exp.bookedUntil, t0);
+    const pendingIn = pendingDue(incomes, inc.bookedUntil, t0);
     const events = [
+      ...pendingOut.map((r) => ({ date: t0, name: r.name, amount: -r.amount, r })),
+      ...pendingIn.map((r) => ({ date: t0, name: r.name, amount: r.amount, r })),
       ...upcomingBetween(expenses, t0, end).map((r) => ({ date: r.date, name: r.name, amount: -r.amount, r })),
       ...fromCompanion.map((e) => ({ date: e.date, name: e.name, amount: -e.amount, r: e })),
       ...upcomingBetween(incomes, t0, end).map((r) => ({ date: r.date, name: r.name, amount: r.amount, r })),
@@ -862,11 +919,15 @@ async function forecastCard(el, meta, t0) {
     const spent90 = sum(recent.filter((t) => String(t.source_id) === accId && t.type === 'withdrawal'), (t) => t.amount);
     const recurring90 = sum(expenses, (r) => (r.perYear * 90) / 365.25);
     const perDay = Math.max(0, spent90 - recurring90) / 90;
+    // Tage seit der letzten Buchung dieses Kontos: übrige Ausgaben dieser Tage fehlen im Kontostand ebenfalls
+    const lastBooked = exp.bookedUntil?.byAccount?.get(String(accId));
+    const gapDays = lastBooked ? Math.max(0, Math.round((t0 - lastBooked) / DAY)) : 0;
+    const gapSpend = variable ? perDay * gapDays : 0;
     // Verlauf Tag für Tag
     const start = Number(acc.attributes.current_balance) || 0;
-    let bal = start;
+    let bal = start - gapSpend;
     const points = [];
-    let low = { value: start, date: t0 };
+    let low = { value: bal, date: t0 };
     const byDay = new Map();
     events.forEach((e) => byDay.set(isoDate(e.date), [...(byDay.get(isoDate(e.date)) || []), e]));
     const salaryDay = range === 'gehalt' && salary?.next ? isoDate(salary.next) : null;
@@ -891,16 +952,16 @@ async function forecastCard(el, meta, t0) {
         <label class="check"><input type="checkbox" data-fc-var ${variable ? 'checked' : ''}> übrige Ausgaben einrechnen (Ø ${money(perDay, code)}/Tag)</label>
       </div>
       <div class="r-fc-head">
-        <div><span class="muted">heute</span><b>${money(start, code)}</b></div>
+        <div><span class="muted">heute</span><b>${money(start, code)}</b>${lastBooked && gapDays > 0 ? `<span class="muted small-text">laut Firefly – importiert bis ${fmtDate(lastBooked)}${pendingOut.length + pendingIn.length || gapSpend >= 1 ? `; seitdem vermutlich ${money(-sum(pendingOut, (r) => r.amount) + sum(pendingIn, (r) => r.amount) - gapSpend, code, { signed: true })} (${[pendingOut.length + pendingIn.length ? `${pendingOut.length + pendingIn.length} fällige Termine` : '', gapSpend >= 1 ? `${gapDays} Tage übrige Ausgaben` : ''].filter(Boolean).join(', ')}), in der Vorschau eingerechnet` : ''}</span>` : ''}</div>
         <div><span class="muted">${range === 'gehalt' && salary ? `am ${fmtDate(end)} (mit ${esc(salary.name)})` : range === 'monat' ? `am ${fmtDate(end)} (vor dem Gehalt am ${fmtDate(sal.next, { day: '2-digit', month: '2-digit' })})` : `am ${fmtDate(end)}`}</span><b>${money(endBal, code)}</b></div>
         <div class="r-fc-verdict ${cls}">${verdict}</div>
       </div>
       <div class="chart-box"><canvas aria-label="Kontostand-Vorschau"></canvas></div>
       <details class="r-fc-events"><summary>${events.length} erwartete Buchungen bis ${fmtDate(end)}${variable ? ` + ca. ${money(perDay * Math.max(0, points.length - 1), code)} übrige Ausgaben` : ''}</summary>
-        <div class="table-wrap"><table><tbody>${events.map((e) => `<tr style="cursor:default"><td class="date">${fmtDate(e.date, { weekday: 'short', day: '2-digit', month: '2-digit' })}</td>
-          <td>${esc(e.name)}${e.r.companion ? companionBadge(e.r) : ''}<div class="flow">${esc(e.r.companion ? 'aus dem Paperless Companion' : e.r.rhythm.label)}</div></td><td class="num ${e.amount > 0 ? 'pos' : ''}">${money(e.amount, code, { signed: true })}</td></tr>`).join('') || '<tr><td>keine</td></tr>'}</tbody></table></div>
+        <div class="table-wrap"><table><tbody>${events.map((e) => `<tr style="cursor:default"><td class="date">${fmtDate(e.r.pending ? e.r.due : e.date, { weekday: 'short', day: '2-digit', month: '2-digit' })}</td>
+          <td>${esc(e.name)}${e.r.companion ? companionBadge(e.r) : ''}${e.r.pending ? pendingBadge(e.r) : ''}<div class="flow">${esc(e.r.companion ? 'aus dem Paperless Companion' : e.r.rhythm.label)}</div></td><td class="num ${e.amount > 0 ? 'pos' : ''}">${money(e.amount, code, { signed: true })}</td></tr>`).join('') || '<tr><td>keine</td></tr>'}</tbody></table></div>
       </details>
-      <div class="legend" style="margin-top:10px"><span>Grundlage: aktueller Kontostand in Firefly und die erkannten bzw. von dir angelegten regelmäßigen Buchungen dieses Kontos${fromCompanion.length ? ', offene Rechnungen und Vorauszahlungen aus dem Paperless Companion' : ''}${variable ? ', dazu der Tagesdurchschnitt der übrigen Ausgaben der letzten 90 Tage' : ''}. Umbuchungen zwischen eigenen Konten sind nicht enthalten; was heute fällig ist, kann schon gebucht sein.</span></div>`;
+      <div class="legend" style="margin-top:10px"><span>Grundlage: aktueller Kontostand in Firefly und die erkannten bzw. von dir angelegten regelmäßigen Buchungen dieses Kontos${fromCompanion.length ? ', offene Rechnungen und Vorauszahlungen aus dem Paperless Companion' : ''}${variable ? ', dazu der Tagesdurchschnitt der übrigen Ausgaben der letzten 90 Tage' : ''}. Umbuchungen zwischen eigenen Konten sind nicht enthalten; was heute fällig ist, kann schon gebucht sein. Fehlen seit dem letzten Import ein paar Tage, rechnet die Vorschau die dort fälligen Termine${variable ? ' und die übrigen Ausgaben dieser Tage' : ''} gleich heute ab.</span></div>`;
     const step = Math.max(1, Math.ceil(points.length / 90));
     const shown = points.filter((_, i, arr) => i % step === 0 || i === arr.length - 1);
     lineChart(el.querySelector('canvas'), { labels: shown.map(([d]) => d), series: [{ label: acc.attributes.name, data: shown.map(([, v]) => Math.round(v * 100) / 100), color: seriesColor(low.value < 0 ? 1 : 0) }], currency: code });

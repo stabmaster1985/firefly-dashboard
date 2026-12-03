@@ -65,8 +65,10 @@ const firstDay = new Date(today.getFullYear(), today.getMonth() - MONTHS, 1);
 const journals = [];
 let nextId = 1;
 
+// MOCK_IMPORT_GAP: so viele Tage „nicht importiert“ (die letzten Tage fehlen) – z. B. für „noch nicht importiert“ in Wiederkehrend
+const importedUntil = new Date(today.getTime() - Number(process.env.MOCK_IMPORT_GAP || 0) * 86_400_000);
 function add(date, type, amount, description, source, destination, extra = {}) {
-  if (date > today) return;
+  if (date > importedUntil) return;
   journals.push({
     id: String(nextId++),
     date,

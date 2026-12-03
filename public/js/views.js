@@ -12,7 +12,7 @@ const nameColor = (name) => {
 import { money, percent, esc, fmtDate, fmtMonth, initials, isoDate, today, debounce, parseDate, addDays, CALENDAR, storage, store } from './util.js';
 import { skeleton, fill, card, stat, signedAmount, txRow, txAttrs, bindTxDetails, mainCurrency, sum } from './common.js';
 import { categoryTotals, compareRange, delta, forecastActive, forecastTotal, forecastRemainder } from './categories.js';
-import { loadRecurring, upcomingBetween, loadCompanion, COMPANION_ART } from './recurring.js';
+import { loadRecurring, upcomingBetween, pendingDue, loadCompanion, COMPANION_ART } from './recurring.js';
 import { sankey } from './dist.js';
 import { checkHints } from './check.js';
 import { actionFor, runAction } from './txedit.js';
@@ -244,8 +244,9 @@ export async function overview(view, { period }) {
       loadRecurring('income'),
       forecastRemainder('category', 'expense', period),
     ]), (el, [rOut, rIn, remainder]) => {
-      const fixedOut = upcomingBetween(rOut.items, t1, end);
-      const fixedIn = upcomingBetween(rIn.items, t1, end);
+      // dazu schon fällige Termine, die noch nicht in Firefly stehen (z. B. ein paar Tage nicht importiert)
+      const fixedOut = [...pendingDue(rOut.items, rOut.bookedUntil), ...upcomingBetween(rOut.items, t1, end)];
+      const fixedIn = [...pendingDue(rIn.items, rIn.bookedUntil), ...upcomingBetween(rIn.items, t1, end)];
       const code = mainCurrency([...fixedOut, ...remainder.items], 'code');
       // Variable Ausgaben = typischer Rest je Kategorie minus bereits erwartete Fixposten
       const fixedByCat = new Map();
@@ -256,8 +257,8 @@ export async function overview(view, { period }) {
         .filter((c) => c.value >= 1)
         .sort((a, b) => b.value - a.value);
       const rows = [
-        ...fixedIn.map((f) => ({ date: f.date, name: f.name, sub: `${f.rhythm.label} · ${f.category || 'Einnahme'}`, amount: f.amount, sign: 1, kind: 'wiederkehrend' })),
-        ...fixedOut.map((f) => ({ date: f.date, name: f.name, sub: `${f.rhythm.label} · ${f.category || 'ohne Kategorie'}`, amount: f.amount, sign: -1, kind: 'wiederkehrend' })),
+        ...fixedIn.map((f) => ({ date: f.due || f.date, name: f.name, sub: `${f.pending ? (f.pending === 'import' ? 'noch nicht importiert · ' : 'noch offen · ') : ''}${f.rhythm.label} · ${f.category || 'Einnahme'}`, amount: f.amount, sign: 1, kind: 'wiederkehrend' })),
+        ...fixedOut.map((f) => ({ date: f.due || f.date, name: f.name, sub: `${f.pending ? (f.pending === 'import' ? 'noch nicht importiert · ' : 'noch offen · ') : ''}${f.rhythm.label} · ${f.category || 'ohne Kategorie'}`, amount: f.amount, sign: -1, kind: 'wiederkehrend' })),
       ].sort((a, b) => a.date - b.date);
       const sumIn = sum(fixedIn, (f) => f.amount);
       const sumOut = sum(fixedOut, (f) => f.amount) + sum(variable, (v) => v.value);

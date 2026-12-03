@@ -67,7 +67,9 @@ als frischere Alternative zur Standardoberfläche, wenn du deine Finanzen einfac
   nächste erwartete Zahlung, vermutlich beendete Verträge. Erkennt auch Abos, die über PayPal
   & Co. laufen; Empfindlichkeit Streng/Normal/Locker umschaltbar. **Filter nach Rhythmus**
   (wöchentlich, monatlich, vierteljährlich, jährlich … – mehrere wählbar), **„Demnächst fällig“**
-  (alle erwarteten Termine bis zum nächsten Gehalt oder der nächsten 14/30/60/90 Tage mit Summe je Monat und laufender Summe)
+  (alle erwarteten Termine bis zum nächsten Gehalt oder der nächsten 14/30/60/90 Tage mit Summe je Monat und laufender Summe –
+  auch schon fällige, die noch nicht importiert sind: Termine nach der letzten Buchung des Kontos zählen ab heute mit, ebenso in
+  der Kontostand-Vorschau samt den übrigen Ausgaben dieser Tage)
   und **Summen**: unter der Tabelle für alles Angezeigte (je Monat / je Jahr), per Häkchen für eine
   eigene Auswahl (z. B. alle Versicherungen). Außerdem:
   - **Kontostand-Vorschau**: aktueller Kontostand eines Kontos, dann Tag für Tag die erwarteten
