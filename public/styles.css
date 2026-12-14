@@ -1795,3 +1795,22 @@ details.cm-sugg:not([open]) { padding-bottom: 10px; }
   #set-links .row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
   #set-links .row .btn { justify-self: start; }
 }
+
+/* ---- Monate vergleichen (Kategorien) ---- */
+.cmp-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
+.cmp-picked { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.cmp-picked .link-btn { padding: 0 0 0 2px; font-size: 11px; }
+.small-select { height: 32px; font-size: 13px; padding: 0 28px 0 10px; width: auto; }
+.cmp-summary { display: grid; gap: 4px; margin-bottom: 12px; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); font-size: 14px; }
+.cmp-summary .bad, .cmp-matrix .bad { color: var(--status-critical, #c62828); }
+.cmp-summary .good, .cmp-matrix .good { color: var(--positive); }
+.cmp-matrix td.heat { vertical-align: top; }
+.cmp-step { display: block; font-size: 11px; font-weight: 600; line-height: 1.2; }
+td.heat.strong .cmp-step { color: inherit !important; opacity: 0.9; }
+.cmp-diff small { display: block; font-size: 11px; }
+.cmp-diff-sm { display: none; }
+@media (max-width: 760px) {
+  .cmp-tools { gap: 6px; } .cmp-summary { font-size: 13px; }
+  .cmp-diff-sm { display: block; font-size: 11px; font-weight: 600; }
+  .cmp-matrix th, .cmp-matrix td { padding: 6px 5px; }
+}

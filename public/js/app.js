@@ -410,6 +410,7 @@ const EXTRA_WORDS = {
   'z-ff': 'regeln firefly übertragen übernehmen künftig import',
   'r-contracts': 'kündigen kündigungsfrist vertrag',
   'r-forecast': 'kontostand vorschau gehalt monatsende minus',
+  'c-compare': 'monate vergleichen gegenüberstellen mehr weniger ausgegeben vormonat vorjahr quartal',
   'c-dup': 'doppelt duplikat dubletten',
   'c-excl': 'ausblenden durchgangskonto ignorieren',
   'c-backup': 'sicherung backup',

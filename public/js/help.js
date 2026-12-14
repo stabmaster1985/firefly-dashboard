@@ -21,7 +21,7 @@ export const PAGES = {
     app: 'Liest Summen je Kategorie bzw. Tag aus Firefly und rechnet Vergleich, Monatsmatrix und Verteilung im Browser.',
     firefly: READ_ONLY,
     tips: ['Klick auf einen Balken oder ein Matrixfeld klappt die Buchungen darunter auf.', 'Filter mit Komma: „lebens, restaurant“ zeigt beide.', 'CSV-Export für Excel über die Links in den Karten.'],
-    cards: ['c-table', 'c-dist', 'c-stack', 'c-matrix'],
+    cards: ['c-table', 'c-dist', 'c-stack', 'c-compare', 'c-matrix'],
   },
   detail: {
     title: 'Kategorie- / Tag-Detail',
@@ -187,6 +187,7 @@ export const CARDS = {
   'c-table': { title: 'Vergleichstabelle', what: 'Jede Kategorie mit Betrag, Anteil, Vorperiode, Veränderung, Ø pro Monat, Mini-Verlauf und – falls gesetzt – Stand des Monatsziels.', app: 'Spaltenköpfe sortieren, Klick auf eine Kategorie öffnet ihre Detailseite (dort lässt sich auch ein Monatsziel festlegen).', firefly: READ_ONLY },
   'c-dist': { title: 'Verteilung', what: 'Anteile, Ausgaben nach Wochentag und nach Betragshöhe.', app: '', firefly: READ_ONLY },
   'c-stack': { title: 'Top 5 im Monatsverlauf', what: 'Die fünf größten Kategorien Monat für Monat.', app: 'Klick auf ein Segment zeigt die Buchungen dieser Kategorie im Monat, Klick daneben alle des Monats.', firefly: READ_ONLY },
+  'c-compare': { title: 'Monate vergleichen', what: '2 bis 6 frei gewählte Monate nebeneinander – wo hast du mehr oder weniger ausgegeben? Oben die größten Veränderungen in Klartext, darunter die Matrix.', app: 'Vorauswahl „Letzte 3/6“, „wie Vorjahr“ (Monat ggü. demselben Monat im Vorjahr) oder „Quartal ggü. Vorjahr“; einzelne Monate mit „+ Monat“ dazu oder ✕ weg. Der laufende Monat ist erst bis heute vollständig, daher nimmt die Vorauswahl die abgeschlossenen Monate. ▲▼ im Feld: Veränderung zum Monat links davon; rechts: letzter ggü. erstem Monat. Sortiert nach größter Veränderung oder größten Beträgen. Klick auf ein Feld zeigt die Buchungen. Filter und Auswahl oben wirken mit; bei Gehaltsmonaten werden Gehaltsmonate verglichen.', firefly: READ_ONLY, tips: ['Die Auswahl steht in der Adresse – als Lesezeichen gespeichert, kommt derselbe Vergleich wieder.'] },
   'c-matrix': { title: 'Monatsmatrix', what: 'Kategorien × Monate als Heatmap; auffällige Monate (≥ 50 % über üblich) sind markiert.', app: 'Klick auf ein Feld zeigt dessen Buchungen.', firefly: READ_ONLY },
   // Detail
   'd-chart': { title: 'Monatsverlauf', what: 'Die Kategorie Monat für Monat mit Durchschnittslinie (und Ziel).', app: 'Klick auf einen Balken zeigt die Buchungen des Monats.', firefly: READ_ONLY },

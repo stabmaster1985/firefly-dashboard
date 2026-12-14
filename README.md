@@ -58,6 +58,9 @@ als frischere Alternative zur Standardoberfläche, wenn du deine Finanzen einfac
     Mini-Verlauf je Kategorie
   - Top 5 im Monatsverlauf als gestapeltes Diagramm
   - Monatsmatrix (Kategorien × Monate) als Heatmap mit Summen und Durchschnitt
+  - **Monate vergleichen**: 2–6 beliebige Monate nebeneinander als Matrix (z. B. die letzten 3, oder
+    November ggü. dem Vorjahres-November), je Feld die Veränderung zum Vormonat, rechts letzter ggü. erstem
+    Monat; oben in Klartext, wo du am meisten mehr bzw. weniger ausgegeben hast; Klick zeigt die Buchungen
   - Verteilung: Anteils-Leiste, Ausgaben nach Wochentag und nach Betragshöhe
   - Hinweis, wie viel noch „Ohne Kategorie“ ist
 - **Tags** – dieselbe Analyse (Vergleich, Matrix, Detailseite) nach Tags, z. B. „Urlaub 2026“

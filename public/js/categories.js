@@ -305,11 +305,14 @@ async function analysis(view, { period, params, dimKey }) {
       ${card('c-table', `${D.plural} im Vergleich`, { link: '<button class="link-btn" data-csv="table">CSV ↓</button>' })}
       ${card('c-dist', 'Verteilung', { meta: esc(period.label) })}
       ${card('c-stack', 'Top 5 im Monatsverlauf', { meta: monthsLabel })}
+      ${card('c-compare', 'Monate vergleichen', { meta: '<span id="c-compare-meta"></span>', link: '<button class="link-btn" data-csv="compare">CSV ↓</button>' })}
       ${card('c-matrix', 'Monatsmatrix', { link: `<span class="meta">${monthsLabel} · <button class="link-btn" data-csv="matrix">CSV ↓</button></span>` })}
     </div>`;
   const $ = (id) => view.querySelector(`#${id}`);
   $('c-stack').insertAdjacentHTML('afterend', '<div class="month-panel" hidden></div>');
   $('c-matrix').insertAdjacentHTML('afterend', '<div class="month-panel" hidden></div>');
+  $('c-compare').insertAdjacentHTML('afterend', '<div class="month-panel" hidden></div>');
+  const comparePanel = $('c-compare').nextElementSibling;
   const stackPanel = $('c-stack').nextElementSibling;
   const matrixPanel = $('c-matrix').nextElementSibling;
 
@@ -530,6 +533,7 @@ async function analysis(view, { period, params, dimKey }) {
     renderTable($('c-table'), d);
     renderStack($('c-stack'), d);
     renderMatrix($('c-matrix'), d);
+    renderCompare();
   };
 
   fill($('c-table'), () => data, (el, d) => {
@@ -561,6 +565,135 @@ async function analysis(view, { period, params, dimKey }) {
     });
   }, skeleton(8));
 
+  // ---- Monate vergleichen: 2–6 frei gewählte Monate nebeneinander (Matrix), Veränderung erster → letzter ----
+  const M = modelOf(period);
+  const kLast = M.keyOf(capToday(end));
+  const keyStr = (k) => `${k.getFullYear()}-${String(k.getMonth() + 1).padStart(2, '0')}`;
+  const choices = Array.from({ length: 36 }, (_, i) => M.range(kLast, -i)); // neuester zuerst
+  const choiceKey = (m) => keyStr(M.keyOf(m[0]));
+  // laufender Monat ist noch nicht vollständig → Vorauswahl nimmt die abgeschlossenen Monate davor
+  const running = (m) => m[1] >= today();
+  const o0 = running(choices[0]) ? 1 : 0;
+  const PRESETS = [['3', 'Letzte 3', () => [2, 1, 0]], ['6', 'Letzte 6', () => [5, 4, 3, 2, 1, 0]], ['vj', 'wie Vorjahr', () => [12, 0]], ['q', 'Quartal ggü. Vorjahr', () => [14, 13, 12, 2, 1, 0]]]
+    .map(([k, l, offs]) => [k, l, () => offs().map((o) => o + o0)]);
+  const monthName = (m) => `${monthTitle(m)}${running(m) ? ' (bis heute)' : ''}`;
+  const fromParam = (params.get('monate') || storage('ffd-compare-months', '')).split(',').filter((x) => /^\d{4}-\d{2}$/.test(x));
+  let cmpMonths = fromParam.length >= 2 ? fromParam.map((k) => choices.find((m) => choiceKey(m) === k)).filter(Boolean) : [];
+  if (cmpMonths.length < 2) cmpMonths = PRESETS[0][2]().map((o) => choices[o]);
+  let cmpSort = storage('ffd-compare-sort', 'change');
+  const cmpCache = new Map(); // Monat → Promise der Summen je Eintrag
+  const totalsOf = (m) => {
+    const k = choiceKey(m);
+    if (!cmpCache.has(k)) cmpCache.set(k, dimTotals(dimKey, kind, m[0], m[1]));
+    return cmpCache.get(k);
+  };
+  let cmpData = null; // { code, rows: [{ id, name, values }] }
+  const saveCmp = () => {
+    const keys = cmpMonths.map(choiceKey).sort();
+    store('ffd-compare-months', keys.join(','));
+    params.set('monate', keys.join(','));
+    const qs = new URLSearchParams(location.hash.split('?')[1] || '');
+    qs.set('monate', keys.join(','));
+    history.replaceState(null, '', `${D.base}?${qs}`);
+  };
+  async function loadCompare() {
+    cmpMonths.sort((a, b) => a[0] - b[0]);
+    const el = $('c-compare');
+    el.querySelector('.cmp-body')?.insertAdjacentHTML('afterbegin', '<div class="cmp-loading muted">lädt …</div>');
+    const lists = await Promise.all(cmpMonths.map(totalsOf));
+    const code = mainCurrency(lists.flat(), 'code');
+    const byId = new Map();
+    lists.forEach((list, i) => onlyCurrency(list, code).forEach((c) => {
+      if (!byId.has(c.id)) byId.set(c.id, { id: c.id, name: c.name, values: cmpMonths.map(() => 0) });
+      byId.get(c.id).values[i] = c.value;
+    }));
+    cmpData = { code, rows: [...byId.values()] };
+    renderCompare();
+  }
+  function renderCompare() {
+    const el = $('c-compare');
+    if (!cmpData) return;
+    const { code } = cmpData;
+    const rows = cmpData.rows.filter(matches).map((r) => ({ ...r, diff: r.values.at(-1) - r.values[0], total: sum(r.values, (x) => x) }));
+    rows.sort(cmpSort === 'change' ? (a, b) => Math.abs(b.diff) - Math.abs(a.diff) || b.total - a.total : (a, b) => b.total - a.total);
+    const worse = (d) => (kind === 'expense' ? d > 0 : d < 0);
+    const cls = (d, base) => (Math.abs(d) < Math.max(5, Math.abs(base) * 0.05) ? '' : worse(d) ? 'bad' : 'good');
+    const first = monthName(cmpMonths[0]);
+    const last = monthName(cmpMonths.at(-1));
+    const moves = rows.filter((r) => r.id !== NO_CATEGORY && Math.abs(r.diff) >= 5);
+    const more = moves.filter((r) => r.diff > 0).sort((a, b) => b.diff - a.diff).slice(0, 4);
+    const less = moves.filter((r) => r.diff < 0).sort((a, b) => a.diff - b.diff).slice(0, 4);
+    const chip = (r) => `<a class="plain" href="${detailHref(D, r.id, kind)}"><b>${esc(r.name)}</b> <span class="${cls(r.diff, r.values[0])}">${money(r.diff, code, { signed: true })}</span></a>`;
+    const colTotals = cmpMonths.map((_, i) => sum(rows, (r) => r.values[i]));
+    const totalDiff = colTotals.at(-1) - colTotals[0];
+    $('c-compare-meta').textContent = `${first} → ${last}`;
+    const cell = (r, v, i) => {
+      const max = Math.max(...r.values) || 1;
+      const t = v / max;
+      const step = i ? v - r.values[i - 1] : 0;
+      const tip = `${r.name} · ${monthTitle(cmpMonths[i])}: ${money(v, code)}${i ? `\n${money(step, code, { signed: true })} ggü. ${monthTitle(cmpMonths[i - 1])}` : ''}\nKlicken für Buchungen`;
+      return v
+        ? `<td class="heat${t > 0.6 ? ' strong' : ''}" style="--t:${t.toFixed(3)}" data-tip="${esc(tip)}" data-cmp-row="${esc(r.id)}" data-cmp-month="${i}">${intFmt.format(v)}${i && Math.abs(step) >= 1 ? `<small class="cmp-step ${cls(step, r.values[i - 1])}">${step > 0 ? '▲' : '▼'}${intFmt.format(Math.abs(step))}</small>` : ''}</td>`
+        : `<td class="heat empty-cell">·${i && r.values[i - 1] ? `<small class="cmp-step ${cls(-r.values[i - 1], r.values[i - 1])}">▼${intFmt.format(r.values[i - 1])}</small>` : ''}</td>`;
+    };
+    const diffCell = (d, base) => `<td class="num cmp-diff hide-sm"><b class="${cls(d, base)}">${Math.abs(d) < 0.5 ? '±0' : money(d, code, { signed: true })}</b>${base ? `<small class="muted">${pctSigned.format(d / base)}</small>` : d ? '<small class="muted">neu</small>' : ''}</td>`;
+    const selected = new Set(cmpMonths.map(choiceKey));
+    el.innerHTML = `<div class="cmp-tools">
+        <span class="chips small" role="group" aria-label="Vorauswahl">${PRESETS.map(([k, l, offs]) => {
+          const keys = offs().map((o) => choiceKey(choices[o])).sort().join(',');
+          return `<button type="button" class="chip" data-cmp-preset="${k}" aria-pressed="${keys === [...selected].sort().join(',')}">${l}</button>`;
+        }).join('')}</span>
+        <span class="cmp-picked">${cmpMonths.map((m) => `<span class="badge${running(m) ? ' warn' : ''}"${running(m) ? ' title="Laufender Monat – noch nicht vollständig, Beträge fallen daher kleiner aus"' : ''}>${esc(monthName(m))}${cmpMonths.length > 2 ? ` <button type="button" class="link-btn" data-cmp-del="${choiceKey(m)}" aria-label="${esc(monthTitle(m))} entfernen">✕</button>` : ''}</span>`).join('')}</span>
+        ${cmpMonths.length < 6 ? `<select class="input select small-select" data-cmp-add aria-label="Monat hinzufügen"><option value="">+ Monat …</option>${choices.filter((m) => !selected.has(choiceKey(m))).map((m) => `<option value="${choiceKey(m)}">${esc(monthName(m))}</option>`).join('')}</select>` : ''}
+        <span class="chips small" role="group" aria-label="Sortierung"><button type="button" class="chip" data-cmp-sort="change" aria-pressed="${cmpSort === 'change'}">größte Veränderung</button><button type="button" class="chip" data-cmp-sort="total" aria-pressed="${cmpSort === 'total'}">größte Beträge</button></span>
+      </div>
+      ${rows.length ? `<div class="cmp-summary">
+        <div><span class="muted">${kind === 'expense' ? 'Gesamt' : 'Einnahmen gesamt'} ${esc(first)} → ${esc(last)}</span> <b class="${cls(totalDiff, colTotals[0])}">${money(totalDiff, code, { signed: true })}</b></div>
+        ${more.length ? `<div><span class="muted">${kind === 'expense' ? 'Mehr ausgegeben' : 'Mehr eingenommen'}:</span> ${more.map(chip).join(' · ')}</div>` : ''}
+        ${less.length ? `<div><span class="muted">${kind === 'expense' ? 'Weniger ausgegeben' : 'Weniger eingenommen'}:</span> ${less.map(chip).join(' · ')}</div>` : ''}
+      </div>
+      <div class="table-wrap"><table class="matrix cmp-matrix">
+        <thead><tr><th>${D.singular}</th>${cmpMonths.map((m) => `<th class="num"${m.label === m[1] ? ` title="${esc(monthTitle(m))}"` : ''}>${fmtMonth(m.label)}${m.label.getFullYear() !== today().getFullYear() || cmpMonths.some((x) => x.label.getFullYear() !== m.label.getFullYear()) ? ` ${String(m.label.getFullYear()).slice(2)}` : ''}${running(m) ? '<small class="th-range">bis heute</small>' : ''}</th>`).join('')}<th class="num hide-sm" title="${esc(last)} ggü. ${esc(first)}">Veränderung</th></tr></thead>
+        <tbody>${rows.map((r) => `<tr><th scope="row"><a class="plain" href="${detailHref(D, r.id, kind)}">${esc(r.name)}</a><small class="cmp-diff-sm ${cls(r.diff, r.values[0])}">${Math.abs(r.diff) < 0.5 ? '±0' : money(r.diff, code, { signed: true })}</small></th>${r.values.map((v, i) => cell(r, v, i)).join('')}${diffCell(r.diff, r.values[0])}</tr>`).join('')}</tbody>
+        <tfoot><tr><th>${filtered() ? 'Summe Auswahl' : 'Summe'}<small class="cmp-diff-sm ${cls(totalDiff, colTotals[0])}">${money(totalDiff, code, { signed: true })}</small></th>${colTotals.map((v) => `<td class="num"><b>${intFmt.format(v)}</b></td>`).join('')}${diffCell(totalDiff, colTotals[0])}</tr></tfoot>
+      </table></div>
+      <div class="legend" style="margin-top:12px"><span>Beträge in ${esc(code)} · ▲▼ ggü. dem Monat links davon · Veränderung: ${esc(last)} ggü. ${esc(first)} · ${kind === 'expense' ? 'rot = mehr ausgegeben, grün = weniger' : 'grün = mehr eingenommen, rot = weniger'}</span>${cmpMonths.some(running) ? '<span>Laufender Monat: erst bis heute – zählt daher weniger</span>' : ''}<span>Feld anklicken zeigt die Buchungen darunter</span></div>`
+      : `<div class="empty">Keine ${K.label} in diesen Monaten${filtered() ? ' für die Auswahl' : ''}.</div>`}`;
+  }
+  $('c-compare').innerHTML = skeleton(6);
+  loadCompare().catch((err) => ($('c-compare').innerHTML = `<div class="empty">Konnte nicht geladen werden: ${esc(err.message)}</div>`));
+  $('c-compare').addEventListener('click', (e) => {
+    const preset = e.target.closest('[data-cmp-preset]');
+    const del = e.target.closest('[data-cmp-del]');
+    const sortBtn = e.target.closest('[data-cmp-sort]');
+    const td = e.target.closest('td[data-cmp-row]');
+    if (preset) {
+      cmpMonths = PRESETS.find(([k]) => k === preset.dataset.cmpPreset)[2]().map((o) => choices[o]);
+    } else if (del) {
+      cmpMonths = cmpMonths.filter((m) => choiceKey(m) !== del.dataset.cmpDel);
+    } else if (sortBtn) {
+      cmpSort = sortBtn.dataset.cmpSort;
+      store('ffd-compare-sort', cmpSort);
+      return renderCompare();
+    } else if (td) {
+      const r = cmpData.rows.find((x) => x.id === td.dataset.cmpRow);
+      const m = cmpMonths[Number(td.dataset.cmpMonth)];
+      $('c-compare').querySelectorAll('td.heat.selected').forEach((x) => x.classList.remove('selected'));
+      td.classList.add('selected');
+      return showMonthPanel(comparePanel, { dimKey, kind, rows: [r], month: m, title: r.name,
+        link: `#/buchungen?q=${encodeURIComponent(D.query(r))}&type=${K.txType}&von=${isoDate(m[0])}&bis=${isoDate(m[1])}` });
+    } else return;
+    saveCmp();
+    loadCompare();
+  });
+  $('c-compare').addEventListener('change', (e) => {
+    if (!e.target.matches('[data-cmp-add]') || !e.target.value) return;
+    const m = choices.find((x) => choiceKey(x) === e.target.value);
+    if (m) cmpMonths = [...cmpMonths, m];
+    saveCmp();
+    loadCompare();
+  });
+
   data.then((d) => {
     multiSelect($('c-pick'), {
       label: D.plural,
@@ -585,7 +718,13 @@ async function analysis(view, { period, params, dimKey }) {
       const rows = d.rows.filter(matches);
       const stamp = `${isoDate(start)}_${isoDate(end)}`;
       const name = dimKey === 'tag' ? 'tags' : 'kategorien';
-      if (btn.dataset.csv === 'table') {
+      if (btn.dataset.csv === 'compare') {
+        if (!cmpData) return;
+        downloadCsv(`monate-vergleichen-${name}-${K.param}-${cmpMonths.map(choiceKey).join('_')}.csv`, [
+          [D.singular, ...cmpMonths.map(choiceKey), `Veränderung (${cmpData.code})`],
+          ...cmpData.rows.filter(matches).map((r) => [r.name, ...r.values, r.values.at(-1) - r.values[0]]),
+        ]);
+      } else if (btn.dataset.csv === 'table') {
         downloadCsv(`${name}-${K.param}-${stamp}.csv`, [
           [D.singular, `Betrag (${d.code})`, ...(showForecast ? [`Prognose (${d.code})`] : []), 'Anteil %', `${cmp.label} (${d.code})`, 'Veränderung %', `Ø pro Monat (${d.code})`],
           ...rows.map((r) => [r.name, r.value, ...(showForecast ? [r.forecast] : []), d.total ? (r.value / d.total) * 100 : 0, r.prev, r.prev ? ((r.value - r.prev) / r.prev) * 100 : '', r.avg]),
