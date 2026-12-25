@@ -794,6 +794,8 @@
         "options": {
           "response": {
             "response": {
+              "fullResponse": true,
+              "neverError": true,
               "responseFormat": "text"
             }
           }
@@ -818,8 +820,10 @@
     {
       "parameters": {
         "respondWith": "json",
-        "responseBody": "={{ { ok: true, anzahl: $input.all().length } }}",
-        "options": {}
+        "responseBody": "={{ { ok: !$input.all().filter((i) => Number(i.json.statusCode) >= 400).length, anzahl: $input.all().length - $input.all().filter((i) => Number(i.json.statusCode) >= 400).length, fehler: $input.all().filter((i) => Number(i.json.statusCode) >= 400).slice(0, 5).map((i) => String(typeof i.json.body === 'string' ? i.json.body : JSON.stringify(i.json.body)).slice(0, 400)) } }}",
+        "options": {
+          "responseCode": "={{ $input.all().filter((i) => Number(i.json.statusCode) >= 400).length ? 422 : 200 }}"
+        }
       },
       "id": "k4",
       "name": "Antwort Konten",

@@ -77,10 +77,34 @@ export async function runCleanupTask(action, typ, payload, was) {
   const res = await runAction(action, { typ, ...payload }).catch((err) => ({ ok: false, response: err.message })).finally(() => task.done());
   if (res.ok) return res;
   const msg = String(res.response || '');
-  const old = /Unbekannter typ|Nichts zu tun/i.test(msg) || res.status === 500;
-  throw new Error(old
-    ? `Der n8n-Workflow kann noch keine ${was} – bitte die aktuelle Vorlage n8n/firefly-buchung-bearbeiten.json in n8n importieren (bzw. die Knoten „Konten?“ und „Konten-Anfragen bauen“ übernehmen). (${res.status || 'Fehler'})`
-    : `n8n antwortet mit ${res.status || 'Fehler'}: ${msg.slice(0, 160)}`);
+  // aktuelle Vorlage: Firefly-Fehler kommen als 422 mit { fehler: [...] } zurück
+  const ff = fireflyErrors(msg);
+  if (ff.length) throw new Error(`Firefly lehnt ab (${res.status}): ${ff.join(' · ')}`);
+  if (/Unbekannter typ|Nichts zu tun/i.test(msg)) {
+    throw new Error(`Der n8n-Workflow kann noch keine ${was} – bitte die aktuelle Vorlage n8n/firefly-buchung-bearbeiten.json in n8n importieren (bzw. die Knoten „Konten?“, „Konten-Anfragen bauen“, „Konto-Anfrage“ und „Antwort Konten“ übernehmen).`);
+  }
+  if (res.status === 500) {
+    throw new Error(`n8n meldet einen Fehler (500) – entweder ist der Workflow noch nicht die aktuelle Vorlage n8n/firefly-buchung-bearbeiten.json (Knoten „Konten?“, „Konten-Anfragen bauen“, „Konto-Anfrage“, „Antwort Konten“), oder Firefly hat abgelehnt. In n8n unter „Executions“ steht beim roten Knoten der Grund; mit der aktuellen Vorlage zeigt das Dashboard ihn direkt.${msg ? ` (${msg.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120)})` : ''}`);
+  }
+  throw new Error(`n8n antwortet mit ${res.status || 'Fehler'}: ${msg.slice(0, 160)}`);
+}
+/** Fehlermeldungen von Firefly aus der Antwort „Antwort Konten“ ({ fehler: [Firefly-Antworttext …] }). */
+function fireflyErrors(text) {
+  let body;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    return [];
+  }
+  return (Array.isArray(body?.fehler) ? body.fehler : []).map((f) => {
+    try {
+      const e = JSON.parse(f);
+      const details = e.errors ? Object.values(e.errors).flat().join(', ') : '';
+      return details || e.message || String(f);
+    } catch {
+      return String(f).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+    }
+  }).filter(Boolean).slice(0, 3).map((x) => x.slice(0, 200));
 }
 
 /**
