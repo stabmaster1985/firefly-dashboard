@@ -604,7 +604,11 @@ wählen (gern alle auf einmal, überlappende Zeilen zählen nur einmal):
   vergleicht die Prüfung eines Kontos den Kontostand laut Bank Tag für Tag mit Firefly. Weicht er
   ab, steht dort, seit wann (zwischen welchen Tagen die Ursache liegt) und welche Buchungen in
   Frage kommen: bei der Bank, aber nicht auf diesem Konto in Firefly (fehlt oder auf einem anderen
-  Konto gebucht), in Firefly zusätzlich (doppelt, falsches Konto) oder mit falscher Richtung –
+  Konto gebucht – mit vermuteter Ursache: „zweimal bei der Bank – als Duplikat abgelehnt“ (zwei gleiche
+  Zeilen, der Data Importer nimmt nur eine), „noch nicht importiert“ (nach der letzten Firefly-Buchung,
+  z. B. abgebrochener Import) oder „Umbuchung von/zu …“ (steht auf dem anderen eigenen Konto falsch);
+  **„In Firefly nachtragen“** legt fehlende Zeilen über n8n an, ohne Duplikat-Prüfung, mit Regeln und
+  Tag `aus-bank-csv-nachgetragen`), in Firefly zusätzlich (doppelt, falsches Konto) oder mit falscher Richtung –
   eine vertauschte Umbuchung zählt doppelt. Buchungen, deren Betrag genau zur Differenz passt,
   sind markiert; „vermutlich doppelt“ heißt, dieselbe Bewegung steht schon einmal in Firefly (typisch:
   einmal aus der CSV dieses Kontos als Ausgabe, einmal aus der des anderen eigenen Kontos als

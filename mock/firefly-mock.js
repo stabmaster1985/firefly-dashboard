@@ -851,6 +851,23 @@ http
           res.writeHead(200, { 'Content-Type': 'application/json' });
           return res.end(JSON.stringify({ ok: true, anzahl: (data.ids || []).length }));
         }
+        if (data.typ === 'buchungen_anlegen') {
+          // wie der Zweig „Konten?“: POST /transactions je Buchung (ohne Duplikat-Prüfung)
+          let n = 0;
+          for (const x of data.buchungen || []) {
+            const acc = ACCOUNTS.find((a) => a.id === String(x.konto_id));
+            const amount = Number(x.betrag);
+            if (!acc || !amount) continue;
+            journals.push({
+              id: String(nextId++), date: new Date(`${x.datum}T00:00:00`), type: amount < 0 ? 'withdrawal' : 'deposit', amount: Math.abs(amount),
+              description: x.beschreibung || x.name || 'Buchung aus Bank-CSV', source: amount < 0 ? acc : ext(x.name || '(unbekannt)'),
+              destination: amount < 0 ? ext(x.name || '(unbekannt)') : acc, category: null, budget: null, tags: ['aus-bank-csv-nachgetragen'], notes: x.notiz || null,
+            });
+            n += 1;
+          }
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          return res.end(JSON.stringify({ ok: true, anzahl: n }));
+        }
         if (data.typ === 'buchungen_loeschen') {
           // wie der Zweig „Konten?“: DELETE /transactions/<Gruppe> – in der Demo ist Gruppe = Buchung
           let n = 0;

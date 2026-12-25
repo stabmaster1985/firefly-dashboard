@@ -6,7 +6,7 @@
 import * as api from './api.js';
 import { esc, fmtDate, money, isoDate, today } from './util.js';
 import { fireflyTxUrl } from './common.js';
-import { deleteBookings } from './txedit.js';
+import { deleteBookings, runCleanupTask } from './txedit.js';
 import { decodeCsv, readRows, uniqueRows, matchRows, fingerprints, saldoCheck, summarizeSaldo, fileInfo } from './csvmatch.js';
 
 const headers = { 'X-Requested-With': 'firefly-dashboard' };
@@ -183,6 +183,28 @@ export function csvArchive(el, { load, memory, editAction = () => null }) {
     return res ? summarizeSaldo(res, rows, g.acc.id) : null;
   }
 
+  /** Eigenes Konto zur IBAN einer CSV-Zeile (Umbuchung) – nicht nachtragen, sondern auf dem anderen Konto prüfen. */
+  const ownAccount = (x) => (x.iban ? accounts.find((a) => a.iban && a.iban === String(x.iban).replace(/\s+/g, '').toUpperCase()) : null);
+  const addable = (g, x) => g.acc && !ownAccount(x);
+  /** „Bei der Bank, aber nicht in Firefly“: je Zeile die vermutliche Ursache, dazu „In Firefly nachtragen“ (über n8n). */
+  function missingBlock(g, s, item, hint) {
+    const can = Boolean(editAction());
+    const reasonBadge = (x) => {
+      const own = ownAccount(x);
+      if (own) return ` <span class="badge warn" title="Die Gegen-IBAN gehört zu deinem Konto „${esc(own.name)}“. Vermutlich steht die Bewegung dort als Ausgabe/Einnahme statt als Umbuchung – dann fehlt sie hier. Auf „${esc(own.name)}“ prüfen und dort zur Umbuchung machen.">Umbuchung von/zu ${esc(own.name)}</span>`;
+      if (x.reason === 'doppelt') return ' <span class="badge warn" title="Dieselbe Zeile (Tag, Betrag, Empfänger, Text) steht zweimal in der Bank-CSV, eine davon ist in Firefly. Der Data Importer hält die zweite für ein Duplikat (gleicher Inhalt = gleiche Prüfsumme) und lehnt sie ab – ein erneuter Import hilft daher nicht. Nachtragen legt sie ohne Duplikat-Prüfung an.">zweimal bei der Bank – als Duplikat abgelehnt</span>';
+      if (x.reason === 'neu') return ` <span class="badge" title="Liegt nach der letzten Buchung dieses Kontos in Firefly${s.lastFf ? ` (${fmtDate(s.lastFf)})` : ''} – der Import fehlt noch oder ist abgebrochen (z. B. Zeitüberschreitung). Am einfachsten die CSV noch einmal importieren; schon vorhandene Zeilen überspringt der Importer.">noch nicht importiert</span>`;
+      return '';
+    };
+    const list = s.missing.map((x, i) => ({ x, i })).filter(({ x }) => addable(g, x));
+    const neu = s.missing.filter((x) => x.reason === 'neu').length;
+    return `<div>Bei der Bank, aber nicht auf diesem Konto in Firefly${s.missingCount > s.missing.length ? ` (${s.missingCount}, die ersten ${s.missing.length})` : ''} – fehlt oder liegt auf einem anderen Konto:
+      <ul>${s.missing.map((x, i) => item(x, `${reasonBadge(x)}${hint(x)}${can && addable(g, x) ? ` <button class="link-btn" type="button" data-saldo-add="${i}" data-key="${esc(g.key)}" title="Diese Buchung in Firefly anlegen (über n8n, ohne Duplikat-Prüfung; Regeln laufen mit)">nachtragen</button>` : ''}`)).join('')}</ul>
+      ${neu ? `<div class="muted">„Noch nicht importiert“: Diese Zeilen liegen nach der letzten Buchung in Firefly${s.lastFf ? ` (${fmtDate(s.lastFf)})` : ''} – meist ist der letzte Import abgebrochen. Die CSV einfach noch einmal importieren; was schon da ist, überspringt der Importer.</div>` : ''}
+      ${can && list.length > 1 ? `<button class="btn small" type="button" data-saldo-add-all="${esc(g.key)}">Alle ${list.length} in Firefly nachtragen</button>` : ''}
+      ${!can && list.length ? '<div class="muted">Nachtragen geht über die Automation „Kategorie übernehmen“ (n8n-Vorlage firefly-buchung-bearbeiten.json) – unter Automationen einrichten.</div>' : ''}</div>`;
+  }
+
   /** Zeile unter dem Abgleich-Status: stimmt der Kontostand mit der Bank überein? */
   const saldoLine = (g) => {
     let s = g.status?.saldo;
@@ -205,7 +227,7 @@ export function csvArchive(el, { load, memory, editAction = () => null }) {
         Genau dort liegt die Abweichung – die Buchungen dieser Tage sind deshalb nur <b>ungeprüft</b>, nicht unbedingt falsch.
         <b>Lösung:</b> im Online-Banking die Umsätze ab ${fmtDate(s.luecke.von)} bis ${fmtDate(s.luecke.bis)} (gern etwas mehr) als CSV exportieren, oben ins Archiv legen und „Neu prüfen“ – dann zeigt der Vergleich die genaue Ursache.</div>` : ''}
       ${s.wrong.length ? `<div>In Firefly mit falscher Richtung bzw. falschem Vorzeichen (z. B. Umbuchung vertauscht – zählt doppelt):<ul>${s.wrong.map((x) => item(x, ` <span class="muted">· Firefly: ${money(x.firefly, 'EUR', { signed: true })}</span>${hint({ amount: x.amount })}`)).join('')}</ul></div>` : ''}
-      ${s.missing.length ? `<div>Bei der Bank, aber nicht auf diesem Konto in Firefly${s.missingCount > s.missing.length ? ` (${s.missingCount}, die ersten ${s.missing.length})` : ''} – fehlt oder liegt auf einem anderen Konto:<ul>${s.missing.map((x) => item(x, hint(x))).join('')}</ul></div>` : ''}
+      ${s.missing.length ? missingBlock(g, s, item, hint) : ''}
       ${s.extra.length ? `<div>In Firefly auf diesem Konto, aber nicht in den CSV-Dateien${s.extraCount > s.extra.length ? ` (${s.extraCount}, die ersten ${s.extra.length})` : ''} – ${s.luecke ? 'die meisten liegen in den Tagen ohne CSV (markiert); verdächtig sind nur die übrigen:' : 'doppelt, falsches Konto oder noch nicht gebucht:'}<ul>${s.extra.map((x) => item(x, `${s.luecke && x.date >= s.luecke.von && x.date <= s.luecke.bis ? ' <span class="badge">keine CSV für diesen Tag</span>' : ''}${hint(x)}${x.twin ? `<br><span class="badge warn">vermutlich doppelt</span> <span class="muted">gleiche Buchung schon vorhanden – ${esc(x.twin)}</span>${link({ group: x.twinGroup })}${x.group && editAction() ? ` <button class="link-btn danger" type="button" data-saldo-del="${esc(x.group)}" data-key="${esc(g.key)}" data-info="${esc(`${fmtDate(x.date)} · ${x.text} · ${money(x.amount, 'EUR', { signed: true })}`)}" title="Die überzählige Buchung in Firefly löschen (über n8n)">diese löschen</button>` : ''}` : ''}`)).join('')}</ul>
         ${s.extra.some((x) => x.twin) ? '<div class="muted">„Vermutlich doppelt“: Dieselbe Bewegung steht zweimal in Firefly – oft einmal aus der CSV dieses Kontos (Ausgabe/Einnahme) und einmal aus der des anderen eigenen Kontos (Umbuchung). Eine davon löschen – „diese löschen“ erledigt das über n8n und prüft danach neu; bei Geld zwischen eigenen Konten die Umbuchung behalten.</div>' : ''}</div>` : ''}
       ${s.pending?.length ? `<div>In den CSV-Dateien als <b>vorgemerkt</b> (ohne Saldo), aber schon in Firefly – die Bank bucht sie später, oft mit anderem Text oder Datum; steht die gebuchte Fassung auch in Firefly, zählt der Betrag doppelt:<ul>${s.pending.map((x) => item(x, `${hint(x)}${x.twin ? `<br><span class="badge warn">vermutlich doppelt</span> <span class="muted">gebuchte Fassung – ${esc(x.twin)}</span>${link({ group: x.twinGroup })}` : ''}`)).join('')}</ul>
@@ -405,6 +427,32 @@ export function csvArchive(el, { load, memory, editAction = () => null }) {
         note = '<span class="good">✓ Doppelte Buchung in Firefly gelöscht – der Kontostand wird neu geprüft.</span>';
         render();
         return runChecks([t.dataset.key]);
+      } catch (err) {
+        note = `<span class="bad">${esc(err.message)}</span>`;
+        return render();
+      }
+    }
+    if (t.dataset.saldoAdd !== undefined || t.dataset.saldoAddAll) {
+      const key = t.dataset.key || t.dataset.saldoAddAll;
+      const g = groups().find((x) => x.key === key);
+      const s = g?.status?.saldo;
+      if (!g?.acc || !s?.missing) return;
+      const picked = t.dataset.saldoAddAll ? s.missing.filter((x) => addable(g, x)) : [s.missing[Number(t.dataset.saldoAdd)]].filter(Boolean);
+      if (!picked.length) return;
+      const lines = picked.slice(0, 8).map((x) => `${fmtDate(x.date)} · ${money(x.amount, 'EUR', { signed: true })} · ${x.name || x.btext || x.text}`).join('\n');
+      if (!window.confirm(`${picked.length === 1 ? 'Diese Buchung' : `Diese ${picked.length} Buchungen`} auf „${g.acc.name}“ in Firefly anlegen?\n\n${lines}${picked.length > 8 ? '\n…' : ''}\n\nDie Firefly-Regeln laufen mit (Kategorie usw.). Löschen ginge danach nur in Firefly.`)) return;
+      t.disabled = true;
+      t.textContent = 'lege an …';
+      try {
+        await runCleanupTask(editAction(), 'buchungen_anlegen', {
+          buchungen: picked.map((x) => ({
+            konto_id: g.acc.id, datum: x.date, betrag: x.amount, name: x.name || '', iban: x.iban || '', bic: x.bic || '',
+            beschreibung: x.btext || x.purpose || x.name || 'Buchung aus Bank-CSV', notiz: x.purpose || '',
+          })),
+        }, 'Buchungen anlegen');
+        note = `<span class="good">✓ ${picked.length} Buchung${picked.length === 1 ? '' : 'en'} in Firefly angelegt – der Kontostand wird neu geprüft.</span>`;
+        render();
+        return runChecks([key]);
       } catch (err) {
         note = `<span class="bad">${esc(err.message)}</span>`;
         return render();

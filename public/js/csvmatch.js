@@ -420,7 +420,14 @@ export function saldoCheck(rows, txs, { accountId, current, today }) {
     const rowsSum = round(sumByDay.get(days[i]) || 0);
     if (Math.abs(change - rowsSum) >= 0.005) csvGaps.push({ day: days[i], prev: days[i - 1], change, rows: rowsSum, delta: round(change - rowsSum) });
   }
-  const result = { ok: Math.abs(diff) < 0.005, last, bank: bank.get(last), firefly: round(ffAt(last)), diff, missing, extra, wrong, twins, pending, csvGaps, since: null, before: null };
+  // Warum fehlt eine Zeile? „doppelt“: dieselbe Zeile (Tag, Betrag, Name, Text) steht zweimal bei der Bank und eine davon
+  // ist in Firefly – der Importer lehnt die zweite als Duplikat ab (gleicher Inhalt = gleicher Hash).
+  // „neu“: nach der letzten Firefly-Buchung dieses Kontos – Import fehlt noch oder ist abgebrochen.
+  const rowKey = (r) => [r.date, r.amount, r.name, r.purpose, r.text].join('|');
+  const matchedKeys = new Set(matched.filter((m) => m.t).map((m) => rowKey(m.row)));
+  const lastFf = own.reduce((mx, t) => (dayOf(t) > mx ? dayOf(t) : mx), '');
+  const reasons = new Map(missing.map((r) => [r, matchedKeys.has(rowKey(r)) ? 'doppelt' : !lastFf || r.book > lastFf ? 'neu' : null]));
+  const result = { ok: Math.abs(diff) < 0.005, last, bank: bank.get(last), firefly: round(ffAt(last)), diff, missing, reasons, lastFf, extra, wrong, twins, pending, csvGaps, since: null, before: null };
   if (result.ok) return result;
   // seit wann besteht die heutige Differenz?
   let k = diffs.length - 1;
@@ -472,7 +479,11 @@ export function summarizeSaldo(res, rows, accountId) {
   return {
     luecke,
     last: res.last, bank: res.bank, firefly: res.firefly, diff: res.diff, since: res.since, before: res.before,
-    missing: pick(res.missing, (r) => r.book).map(rowOut), missingCount: res.missing.length,
+    // fehlende Zeilen mit allem, was zum Nachtragen in Firefly nötig ist
+    missing: pick(res.missing, (r) => r.book).map((r) => ({
+      ...rowOut(r), reason: res.reasons?.get(r) || null, valuta: r.date, name: r.name || '', iban: r.iban || '', bic: r.bic || '',
+      btext: String(r.text || '').slice(0, 100), purpose: String(r.purpose || '').slice(0, 300),
+    })), missingCount: res.missing.length, lastFf: res.lastFf || null,
     extra: pick(res.extra, (t) => String(t.date).slice(0, 10)).map(txOut), extraCount: res.extra.length,
     wrong: res.wrong.slice(0, 15).map((w) => ({ ...rowOut(w.row), firefly: w.firefly, group: w.t.groupId, transfer: w.t.type === 'transfer' })), wrongCount: res.wrong.length,
     // vorgemerkt: nur, was in Firefly steckt (sonst stört es den Kontostand nicht)
