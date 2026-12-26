@@ -120,7 +120,7 @@ export const PAGES = {
     app: 'Grundlage sind die Ausgaben der letzten 24 Monate. Händler werden wie im Labor erkannt: der Empfänger, bei „Kartenzahlung“ ohne Empfänger oder PayPal & Co. aus Beschreibung bzw. Notizen. Preisentwicklung vergleicht den Ø Betrag der letzten 6 Monate mit den 6 davor (mindestens 4 Einkäufe je Halbjahr). Das Sparpotenzial nutzt die KI-Bewertung je Händler (abgelehnte zählen nicht).',
     firefly: READ_ONLY,
     tips: ['Nach dem CSV-Abgleich und dem Zusammenführen von Gegenkonten werden die Zahlen deutlich genauer.', 'Name anklicken öffnet die Händler-Seite mit Verlauf und allen Buchungen.'],
-    cards: ['m-list', 'm-price', 'm-fresh', 'm-needs'],
+    cards: ['m-list', 'm-fixprice', 'm-price', 'm-fresh', 'm-needs'],
   },
   cleanup: {
     title: 'Daten aufräumen',
@@ -260,7 +260,8 @@ export const CARDS = {
   'y-subs': { title: 'Abos & Verträge', what: 'Was die erkannten regelmäßigen Zahlungen pro Jahr kosten.', app: '', firefly: READ_ONLY },
   // Händler
   'm-list': { title: 'Händler', what: 'Alle Händler mit Ausgaben der letzten 12 Monate, Vergleich mit den 12 davor, Häufigkeit und Ø Betrag.', app: 'Sortierung oben wählen, Filterfeld durchsucht die Liste; Klick auf einen Namen öffnet die Händler-Seite.', firefly: READ_ONLY },
-  'm-price': { title: 'Preisentwicklung', what: 'Händler, bei denen der Ø Betrag der letzten 6 Monate deutlich von den 6 davor abweicht (mind. 4 Einkäufe je Halbjahr).', app: '', firefly: READ_ONLY },
+  'm-fixprice': { title: 'Preise von Abos & Verträgen', what: 'Feste wiederkehrende Ausgaben (wie unter Wiederkehrend erkannt), deren Betrag sich in den letzten 24 Monaten geändert hat – mit Datum, altem und neuem Betrag und was das im Jahr ausmacht.', app: 'Oben „Deine Teuerung“: alle festen Zahlungen, die es vor 12 Monaten schon gab, mit dem Betrag von heute ggü. dem von damals, aufs Jahr gerechnet. Zahlungen mit schwankendem Betrag (Strom nach Verbrauch, Einkäufe) zählen nicht – nur echte Preisstufen.', firefly: READ_ONLY },
+  'm-price': { title: 'Preisentwicklung beim Einkauf', what: 'Händler, bei denen der Ø Betrag der letzten 6 Monate deutlich von den 6 davor abweicht (mind. 4 Einkäufe je Halbjahr).', app: '', firefly: READ_ONLY },
   'm-fresh': { title: 'Neue Händler', what: 'Händler mit der ersten Buchung in den letzten 60 Tagen.', app: '', firefly: READ_ONLY },
   'm-needs': { title: 'Sparpotenzial', what: 'Wie sich die Ausgaben je Monat auf notwendig, sinnvoll und verzichtbar verteilen.', app: 'Nutzt die KI-Bewertung je Händler aus dem Labor (Reiter „KI“); abgelehnte Bewertungen zählen nicht.', firefly: READ_ONLY },
   // Zuordnen

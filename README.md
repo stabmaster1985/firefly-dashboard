@@ -152,8 +152,10 @@ als frischere Alternative zur Standardoberfläche, wenn du deine Finanzen einfac
   Antwort zeigt, wie die Frage verstanden wurde, und die Buchungen dahinter; ohne Zeitangabe
   gelten die letzten 12 Monate. Der Verlauf bleibt im Browser
 - **Händler** – Händler nach Ausgaben der letzten 12 Monate mit Vorjahresvergleich, Häufigkeit
-  („2,3× pro Woche“), Ø Betrag, Kategorie; Preisentwicklung (Ø Betrag letzte 6 Monate ggü. den 6
-  davor), neue Händler (60 Tage) und – mit KI-Bewertung aus dem Labor – **Sparpotenzial**: je
+  („2,3× pro Woche“), Ø Betrag, Kategorie; **Preise von Abos & Verträgen** (wann welche feste Zahlung
+  teurer wurde – „Netflix 12,99 € → 13,99 € am 12.04.“ – und deine Teuerung bei festen Kosten: dieselben
+  Zahlungen heute ggü. vor 12 Monaten, aufs Jahr gerechnet), Preisentwicklung beim Einkauf (Ø Betrag
+  letzte 6 Monate ggü. den 6 davor), neue Händler (60 Tage) und – mit KI-Bewertung aus dem Labor – **Sparpotenzial**: je
   Monat notwendig / sinnvoll / verzichtbar und wo am meisten Verzichtbares anfällt. Händler werden
   wie im Labor erkannt (bei „Kartenzahlung“ ohne Empfänger aus Beschreibung bzw. Notizen)
 - **Kategorien-Labor** – alle Buchungen (24 Monate) probeweise neu kategorisieren und taggen,

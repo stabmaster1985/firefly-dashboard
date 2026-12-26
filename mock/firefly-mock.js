@@ -41,8 +41,9 @@ const BILLS = [
   { id: '1', name: 'Miete', amount: 1150, day: 3, freq: 'monthly', account: 'Hausverwaltung Schmidt', category: 'Wohnen' },
   { id: '2', name: 'Strom', amount: 86, day: 15, freq: 'monthly', account: 'Stadtwerke', category: 'Nebenkosten' },
   { id: '3', name: 'Internet', amount: 39.99, day: 8, freq: 'monthly', account: 'Telekom', category: 'Nebenkosten' },
-  { id: '4', name: 'Netflix', amount: 13.99, day: 12, freq: 'monthly', account: 'Netflix', category: 'Abos' },
-  { id: '5', name: 'Spotify', amount: 10.99, day: 20, freq: 'monthly', account: 'Spotify', category: 'Abos' },
+  // before: [Monate vor heute, alter Betrag] – Preiserhöhung für „Preise von Abos & Verträgen“
+  { id: '4', name: 'Netflix', amount: 13.99, day: 12, freq: 'monthly', account: 'Netflix', category: 'Abos', before: [8, 12.99] },
+  { id: '5', name: 'Spotify', amount: 10.99, day: 20, freq: 'monthly', account: 'Spotify', category: 'Abos', before: [4, 9.99] },
   { id: '6', name: 'Handyvertrag', amount: 24.99, day: 25, freq: 'monthly', account: 'Vodafone', category: 'Nebenkosten' },
   { id: '7', name: 'Hausratversicherung', amount: 96.4, day: 1, freq: 'yearly', month: 2, account: 'HUK-Coburg', category: 'Versicherung' },
   { id: '8', name: 'Kfz-Versicherung', amount: 412.8, day: 1, freq: 'yearly', month: 0, account: 'HUK-Coburg', category: 'Versicherung' },
@@ -123,7 +124,8 @@ for (let m = new Date(firstDay); m <= today; m = new Date(m.getFullYear(), m.get
 
   for (const bill of BILLS) {
     if (bill.freq === 'yearly' && bill.month !== mo) continue;
-    const amount = bill.name === 'Strom' ? between(78, 94) : bill.amount;
+    const monthsAgo = (today.getFullYear() - y) * 12 + today.getMonth() - mo;
+    const amount = bill.name === 'Strom' ? between(78, 94) : bill.before && monthsAgo > bill.before[0] ? bill.before[1] : bill.amount;
     add(day(bill.day), 'withdrawal', amount, bill.name, giro, ext(bill.account), { category: bill.category, tags: ['Fixkosten'] });
   }
 

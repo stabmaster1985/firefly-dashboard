@@ -8,6 +8,8 @@ import { money, esc, fmtDate, fmtMonth, today, startOfMonth, endOfMonth } from '
 import { card, stat, sum, mainCurrency } from './common.js';
 import { loadHistory } from './check.js';
 import { merchantOf } from './rules.js';
+import { loadRecurring } from './recurring.js';
+import { priceChanges } from './prices.js';
 
 const DAY = 86400000;
 const NEEDS = [['notwendig', 'Notwendig'], ['sinnvoll', 'Sinnvoll'], ['verzichtbar', 'Verzichtbar']];
@@ -24,11 +26,13 @@ export async function merchants(view) {
       <section class="card span-3" id="m-new"></section>
       <section class="card span-3" id="m-avoid"></section>
       ${card('m-list', 'Händler', { filter: true, meta: '<span class="chips small" id="m-sort" role="group" aria-label="Sortierung"></span>' })}
-      ${card('m-price', 'Preisentwicklung', { span: 'span-6', meta: 'Ø Betrag: letzte 6 Monate ggü. den 6 davor' })}
+      ${card('m-fixprice', 'Preise von Abos & Verträgen', { meta: 'feste Zahlungen, letzte 24 Monate' })}
+      ${card('m-price', 'Preisentwicklung beim Einkauf', { span: 'span-6', meta: 'Ø Betrag: letzte 6 Monate ggü. den 6 davor' })}
       ${card('m-fresh', 'Neue Händler', { span: 'span-6', meta: 'erste Buchung in den letzten 60 Tagen' })}
       ${card('m-needs', 'Sparpotenzial: Wofür geht das Geld?', { meta: '<span id="m-needs-meta">Einordnung der KI aus dem Labor</span>' })}
     </div>`;
   const $ = (id) => view.querySelector(`#${id}`);
+  fixedPrices($('m-fixprice'));
   ['m-count', 'm-top', 'm-new', 'm-avoid'].forEach((id) => ($(id).innerHTML = '<div class="skeleton" style="height:44px"></div>'));
 
   const [all, ai] = await Promise.all([
@@ -170,4 +174,31 @@ export async function merchants(view) {
       <div style="min-width:0"><div class="title">${link(x.m)}</div><div class="subtitle">${esc(labels[x.key]?.grund || '')}</div></div><div class="amount">${money(x.s, code)}</div></div>`).join('')}</div>` : ''}
     <div class="legend" style="margin-top:8px"><span>Einordnung der KI je Händler (abgelehnte Bewertungen zählen nicht). Anpassen im Labor unter „KI-Analyse“.</span></div>`;
   barChart($('m-needs').querySelector('canvas'), { labels: months.map(([s]) => fmtMonth(s)), series, currency: code, stacked: true });
+}
+
+/** Preise von Abos & Verträgen: Preisänderungen fester Zahlungen und die eigene „Teuerung“ bei festen Kosten. */
+function fixedPrices(el) {
+  el.innerHTML = '<div class="skeleton" style="height:120px"></div>';
+  loadRecurring('expense').then((res) => {
+    if (!el.isConnected) return;
+    const { changes, yearAgo, current } = priceChanges(res.items, today());
+    const code = res.items[0]?.code || 'EUR';
+    const pctTxt = (p) => `${p > 0 ? '+' : ''}${(p * 100).toFixed(1).replace('.', ',')} %`;
+    const cls = (p) => (p > 0 ? 'down' : p < 0 ? 'up' : 'muted');
+    const total = yearAgo ? (current - yearAgo) / yearAgo : null;
+    const rows = changes.slice(0, 20);
+    el.innerHTML = `${total !== null ? `<div class="legend worth-stats">
+        <span>Feste Kosten heute <b>&nbsp;${money(current, code)}</b>&nbsp;pro Jahr</span>
+        <span>vor 12 Monaten <b>&nbsp;${money(yearAgo, code)}</b></span>
+        <span>Deine Teuerung <b class="${total > 0.001 ? 'bad' : total < -0.001 ? 'good' : ''}">&nbsp;${pctTxt(total)}</b>&nbsp;(${money(current - yearAgo, code, { signed: true })} im Jahr)</span>
+      </div>` : ''}
+      ${rows.length ? `<div class="table-wrap" style="margin-top:8px"><table><thead><tr><th>Zahlung</th><th class="num hide-sm">vorher</th><th class="num">jetzt</th><th class="num">Änderung</th><th class="num hide-sm">pro Jahr</th></tr></thead><tbody>
+        ${rows.map((c) => `<tr style="cursor:default"><td>${esc(c.item.name)}<div class="flow">${c.steps.map((s) => `${fmtDate(s.date)}: ${money(s.from, code)} → ${money(s.to, code)}`).join(' · ')} · ${esc(c.item.rhythm.label)}</div></td>
+          <td class="num hide-sm muted">${money(c.first, code)}</td><td class="num"><b>${money(c.now, code)}</b></td>
+          <td class="num"><span class="${cls(c.pct)}">${pctTxt(c.pct)}</span></td><td class="num hide-sm">${money(c.perYearDiff, code, { signed: true })}</td></tr>`).join('')}</tbody></table></div>`
+        : '<div class="empty">Keine Preisänderung bei festen Zahlungen in den letzten 24 Monaten.</div>'}
+      <div class="muted" style="margin-top:8px;font-size:.85em">Erkannte wiederkehrende Ausgaben mit festem Betrag (wie unter <a href="#/wiederkehrend">Wiederkehrend</a>); schwankende wie Strom nach Verbrauch zählen nicht. „Deine Teuerung“: dieselben Zahlungen heute ggü. vor 12 Monaten, hochgerechnet aufs Jahr.</div>`;
+  }).catch((err) => {
+    el.innerHTML = `<div class="empty">Konnte nicht geladen werden: ${esc(err.message)}</div>`;
+  });
 }

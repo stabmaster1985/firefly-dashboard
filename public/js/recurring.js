@@ -170,6 +170,8 @@ export function detectRecurring(transactions, kind, levelKey = 'normal') {
           first: hit.list[0].day,
           last: last.day,
           lastAmount: last.amount,
+          // Beträge im Zeitverlauf – für „Preise von Abos & Verträgen“ (prices.js)
+          history: hit.list.map((t) => [isoDate(t.day), t.amount]),
           next: active ? next : null,
           missed,
           anchorDay,
