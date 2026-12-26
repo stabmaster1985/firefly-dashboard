@@ -4,7 +4,8 @@
 import * as api from './api.js';
 import { money, esc, fmtDate, today, startOfMonth, addDays, isoDate, parseDate, storage, store, monthModel, payday } from './util.js';
 import { skeleton, fill, card, stat, mainCurrency, sum } from './common.js';
-import { lineChart, seriesColor } from './charts.js';
+import { lineChart, barChart, legend, seriesColor, cssVar } from './charts.js';
+import { fixedByMonth } from './prices.js';
 
 const RHYTHMS = [
   { days: 7, label: 'wöchentlich', tol: 2, min: 4 },
@@ -506,6 +507,7 @@ export async function recurring(view, { params }) {
       ${card('r-table', kind === 'income' ? 'Regelmäßige Einnahmen' : 'Regelmäßige Zahlungen', { filter: true, meta: '<span id="r-meta"></span>' })}
       ${card('r-contracts', 'Verträge & Kündigungsfristen', { span: kind === 'expense' ? 'span-6' : 'span-12', meta: '<span id="r-contracts-meta"></span>' })}
       ${kind === 'expense' ? card('r-reserve', 'Rücklage für seltene Zahlungen', { span: 'span-6', meta: 'vierteljährlich und seltener' }) : ''}
+      ${kind === 'expense' ? card('r-quota', 'Fest verplant vs. frei verfügbar', { meta: 'Anteil fester Zahlungen am Einkommen, 24 Monate' }) : ''}
       ${card('r-add', 'Vertrag von Hand anlegen', { meta: 'z. B. Jahresbeiträge, die noch nicht erkannt werden' })}
     </div>
     <div class="pick-bar r-pick" id="r-pick" hidden></div>`;
@@ -811,6 +813,47 @@ export async function recurring(view, { params }) {
           <td class="num hide-sm">${money(r.amount / monthsUntil(r.next), r.code)}<div class="flow">bis zum Termin</div></td></tr>`).join('')}</tbody></table></div>
         <div class="legend" style="margin-top:10px"><span>„Dauerhaft“: Betrag je Jahr ÷ 12 – reicht auf Dauer für alle diese Zahlungen. „Ab jetzt“: was bis zum jeweils nächsten Termin noch fehlt, wenn noch nichts zurückgelegt ist.</span></div>`;
     }, skeleton(3));
+  }
+
+  // ---- Fixkosten-Quote: wie viel vom Einkommen ist fest verplant? ----
+  if (kind === 'expense') {
+    const months = Array.from({ length: 24 }, (_, i) => [startOfMonth(t0, i - 23), addDays(startOfMonth(t0, i - 22), -1)]);
+    const incomeP = Promise.all(months.map(([s, e]) => api.get('insight/income/total', { start: s, end: e })
+      .then((list) => (list || []).reduce((m, x) => m.set(x.currency_code, Math.abs(Number(x.difference_float ?? x.difference))), new Map()))));
+    fill($('r-quota'), () => Promise.all([data, incomeP]), (el, [{ items }, incomes]) => {
+      const code = mainCurrency(items.filter((r) => r.history), 'code');
+      const fixed = fixedByMonth(items.filter((r) => r.code === code), months);
+      const income = incomes.map((m) => m.get(code) || 0);
+      // Einkommen geglättet: Ø der letzten bis zu 12 Monate (Weihnachtsgeld, Erstattungen springen sonst)
+      const smooth = income.map((_, i) => {
+        const win = income.slice(Math.max(0, i - 11), i + 1).filter((v) => v > 0);
+        return win.length ? sum(win, (v) => v) / win.length : 0;
+      });
+      const firstIdx = smooth.findIndex((v, i) => v > 0 && fixed[i] > 0);
+      if (firstIdx < 0) return (el.innerHTML = '<div class="empty">Zu wenig Daten: Es braucht Einnahmen und erkannte feste Zahlungen.</div>');
+      const idx = months.map((_, i) => i).slice(firstIdx);
+      const free = idx.map((i) => Math.max(0, smooth[i] - fixed[i]));
+      const quota = (i) => (smooth[i] ? fixed[i] / smooth[i] : 0);
+      const last = idx.at(-1);
+      const yearBack = idx.find((i) => i >= last - 12) ?? idx[0];
+      const qNow = quota(last);
+      const qThen = quota(yearBack);
+      const diffPts = Math.round((qNow - qThen) * 100);
+      const series = [
+        { label: 'Fest verplant', data: idx.map((i) => fixed[i]), color: seriesColor(1) },
+        { label: 'Frei verfügbar', data: free, color: seriesColor(2) },
+      ];
+      const pc = (q) => `${Math.round(q * 100)} %`;
+      el.innerHTML = `<div class="legend worth-stats">
+          <span>Fest verplant <b class="${qNow > 0.7 ? 'bad' : ''}">&nbsp;${pc(qNow)}</b></span>
+          <span>Feste Kosten <b>&nbsp;${money(fixed[last], code)}</b>&nbsp;im Monat</span>
+          <span>Frei verfügbar <b>&nbsp;${money(Math.max(0, smooth[last] - fixed[last]), code)}</b>&nbsp;im Monat</span>
+          ${yearBack !== last ? `<span>vor 12 Monaten <b>&nbsp;${pc(qThen)}</b>&nbsp;<b class="${diffPts > 1 ? 'bad' : diffPts < -1 ? 'good' : ''}">(${diffPts > 0 ? '+' : ''}${diffPts} Punkte)</b></span>` : ''}
+        </div>
+        ${legend(series)}<div class="chart-box" style="margin-top:12px"><canvas aria-label="Fest verplant und frei verfügbar je Monat"></canvas></div>
+        <div class="muted" style="margin-top:8px;font-size:.85em">Fest verplant: alle erkannten regelmäßigen Ausgaben, die im Monat liefen, aufs Monatsmittel gerechnet (Jahreszahlungen ÷ 12). Einkommen: Ø der letzten bis zu 12 Monate, damit Sonderzahlungen nicht springen. Von Hand angelegte und Companion-Verträge zählen hier nicht mit. Frei verfügbar ist, was nach den festen Kosten für Einkäufe, Freizeit und Sparen bleibt.</div>`;
+      barChart(el.querySelector('canvas'), { labels: idx.map((i) => months[i][0]), series, currency: code, stacked: true });
+    }, skeleton(1, 280));
   }
 
   // ---- Vertrag von Hand anlegen ----

@@ -87,6 +87,9 @@ als frischere Alternative zur Standardoberfläche, wenn du deine Finanzen einfac
     per Automation „Warnungen“ an n8n und als Sensor „Nächste Kündigungsfrist“ an Home Assistant
   - **Rücklage für seltene Zahlungen**: vierteljährliche bis jährliche Beträge – was dauerhaft je
     Monat zurückzulegen ist und was bis zum jeweils nächsten Termin noch fehlt
+  - **Fest verplant vs. frei verfügbar**: Anteil der festen Zahlungen am Einkommen über 24 Monate
+    (Jahreszahlungen ÷ 12, Einkommen geglättet) – wie viel bleibt nach den Fixkosten, und ist der
+    Anteil ggü. dem Vorjahr gestiegen?
   - **Korrigieren**: Fehlerkennungen (z. B. regelmäßig Tanken) ausblenden – sie zählen dann nirgends
     mehr mit; Verträge, die (noch) nicht erkannt werden, von Hand anlegen. Gespeichert in
     `DATA_DIR/recurring.json`, gilt auf allen Geräten

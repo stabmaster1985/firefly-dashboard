@@ -60,3 +60,29 @@ export function priceChanges(items, t0 = new Date()) {
   changes.sort((a, b) => b.since.localeCompare(a.since));
   return { changes, yearAgo, current };
 }
+
+/**
+ * Fest verplant je Monat: für jede erkannte wiederkehrende Ausgabe, die im Monat lief, ihr Betrag
+ * (zu der Zeit) aufs Monatsmittel gerechnet – Jahreszahlungen verteilen sich so auf 12 Monate.
+ * months: [[Start, Ende], …] (Date) → [Betrag je Monat]
+ */
+export function fixedByMonth(items, months) {
+  const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return months.map(([s, e]) => {
+    const from = iso(s);
+    const to = iso(e);
+    let total = 0;
+    for (const item of items) {
+      const h = item.history;
+      if (!h?.length || !item.rhythm?.days) continue;
+      const first = h[0][0];
+      // läuft bis eine Rhythmus-Länge nach der letzten Buchung (danach gilt sie als beendet)
+      const lastDay = new Date(`${h.at(-1)[0]}T00:00:00`);
+      const until = iso(new Date(lastDay.getTime() + item.rhythm.days * 86_400_000));
+      if (first > to || until < from) continue;
+      const amount = [...h].reverse().find(([d]) => d <= to)?.[1] ?? h[0][1];
+      total += (amount * 365.25) / item.rhythm.days / 12;
+    }
+    return total;
+  });
+}
