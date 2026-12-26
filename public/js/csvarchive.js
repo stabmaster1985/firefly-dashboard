@@ -187,7 +187,10 @@ export function csvArchive(el, { load, memory, editAction = () => null }) {
   const ownAccount = (x) => (x.iban ? accounts.find((a) => a.iban && a.iban === String(x.iban).replace(/\s+/g, '').toUpperCase()) : null);
   const addable = (g, x) => g.acc && !ownAccount(x);
   // ältere Prüfungen haben die Angaben zum Nachtragen (Name, Text …) noch nicht – erst „Neu prüfen“
-  const complete = (x) => x.valuta !== undefined;
+  const complete = (x) => x.valuta !== undefined && !blank(x);
+  // Zeile ohne Empfänger und ohne Text: nicht blind anlegen („Buchung aus Bank-CSV · an (unbekannt)“)
+  const blank = (x) => x.valuta !== undefined && !x.name && !x.btext && !x.purpose;
+  let adding = false; // läuft gerade ein Nachtragen? – kein zweites (sonst doppelt in Firefly)
   /** „Bei der Bank, aber nicht in Firefly“: je Zeile die vermutliche Ursache, dazu „In Firefly nachtragen“ (über n8n). */
   function missingBlock(g, s, item, hint) {
     const can = Boolean(editAction());
@@ -199,10 +202,10 @@ export function csvArchive(el, { load, memory, editAction = () => null }) {
       return '';
     };
     const list = s.missing.map((x, i) => ({ x, i })).filter(({ x }) => addable(g, x) && complete(x));
-    const stale = s.missing.some((x) => !complete(x));
+    const stale = s.missing.some((x) => !complete(x) && !blank(x));
     const neu = s.missing.filter((x) => x.reason === 'neu').length;
     return `<div>Bei der Bank, aber nicht auf diesem Konto in Firefly${s.missingCount > s.missing.length ? ` (${s.missingCount}, die ersten ${s.missing.length})` : ''} – fehlt oder liegt auf einem anderen Konto:
-      <ul>${s.missing.map((x, i) => item(x, `${reasonBadge(x)}${hint(x)}${can && addable(g, x) && complete(x) ? ` <button class="link-btn" type="button" data-saldo-add="${i}" data-key="${esc(g.key)}" title="Diese Buchung in Firefly anlegen (über n8n, ohne Duplikat-Prüfung; Regeln laufen mit)">nachtragen</button>` : ''}`)).join('')}</ul>
+      <ul>${s.missing.map((x, i) => item(x, `${reasonBadge(x)}${hint(x)}${blank(x) ? ' <span class="muted">· ohne Empfänger und Text in der CSV – bitte von Hand in Firefly anlegen</span>' : ''}${can && addable(g, x) && complete(x) ? ` <button class="link-btn" type="button" data-saldo-add="${i}" data-key="${esc(g.key)}" title="Diese Buchung in Firefly anlegen (über n8n, ohne Duplikat-Prüfung; Regeln laufen mit)">nachtragen</button>` : ''}`)).join('')}</ul>
       ${neu ? `<div class="muted">„Noch nicht importiert“: Diese Zeilen liegen nach der letzten Buchung in Firefly${s.lastFf ? ` (${fmtDate(s.lastFf)})` : ''} – meist ist der letzte Import abgebrochen. Die CSV einfach noch einmal importieren; was schon da ist, überspringt der Importer.</div>` : ''}
       ${can && list.length > 1 ? `<button class="btn small" type="button" data-saldo-add-all="${esc(g.key)}">Alle ${list.length} in Firefly nachtragen</button>` : ''}
       ${can && stale ? `<div class="muted">Zum Nachtragen fehlen dieser Prüfung noch Angaben (Empfänger, Text) – einmal <button class="link-btn" type="button" data-check="${esc(g.key)}">Neu prüfen</button>, dann erscheint „nachtragen“.</div>` : ''}
@@ -442,10 +445,11 @@ export function csvArchive(el, { load, memory, editAction = () => null }) {
       const s = g?.status?.saldo;
       if (!g?.acc || !s?.missing) return;
       const picked = (t.dataset.saldoAddAll ? s.missing.filter((x) => addable(g, x)) : [s.missing[Number(t.dataset.saldoAdd)]]).filter((x) => x && complete(x));
-      if (!picked.length) return;
+      if (!picked.length || adding) return;
       const lines = picked.slice(0, 8).map((x) => `${fmtDate(x.date)} · ${money(x.amount, 'EUR', { signed: true })} · ${x.name || x.btext || x.text}`).join('\n');
       if (!window.confirm(`${picked.length === 1 ? 'Diese Buchung' : `Diese ${picked.length} Buchungen`} auf „${g.acc.name}“ in Firefly anlegen?\n\n${lines}${picked.length > 8 ? '\n…' : ''}\n\nDie Firefly-Regeln laufen mit (Kategorie usw.). Löschen ginge danach nur in Firefly.`)) return;
-      t.disabled = true;
+      adding = true;
+      el.querySelectorAll('[data-saldo-add], [data-saldo-add-all]').forEach((b) => (b.disabled = true));
       t.textContent = 'lege an …';
       try {
         await runCleanupTask(editAction(), 'buchungen_anlegen', {
@@ -456,10 +460,12 @@ export function csvArchive(el, { load, memory, editAction = () => null }) {
         }, 'Buchungen anlegen');
         note = `<span class="good">✓ ${picked.length} Buchung${picked.length === 1 ? '' : 'en'} in Firefly angelegt – der Kontostand wird neu geprüft.</span>`;
         render();
-        return runChecks([key]);
+        return await runChecks([key]);
       } catch (err) {
         note = `<span class="bad">${esc(err.message)}</span>`;
         return render();
+      } finally {
+        adding = false;
       }
     }
     if (t.dataset.pickMissing !== undefined) {
