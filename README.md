@@ -324,7 +324,7 @@ Monat“ am 19.), wird mit demselben Abschnitt davor verglichen (1.–19. des Vo
 | Auslöser | Wann | Was n8n bekommt |
 |---|---|---|
 | Per Knopf | Klick auf „Ausführen“ | gewählter Zeitraum (`start`, `end`, `period`) |
-| Monatsabschluss (Gehalts-/Kalendermonat) | sobald ein Monat abgeschlossen ist | Einnahmen, Ausgaben, Saldo, Sparquote, Vormonat, Kategorien mit Veränderung, Ziele, größte Buchungen, Auffälliges und einen fertigen Text (`text`) |
+| Monatsabschluss (Gehalts-/Kalendermonat) | sobald ein Monat abgeschlossen ist | Einnahmen, Ausgaben, Saldo, Sparquote, Vormonat, Vorjahresmonat, Ø Ausgaben der 12 Monate davor, Kategorien mit Veränderung, Ziele, größte Buchungen, Auffälliges, Preisänderungen fester Zahlungen (`preisaenderungen`), neue feste Zahlungen (`neue_feste_zahlungen`) und einen fertigen Text (`text`) – die ausführliche Fassung zum Drucken ist die Seite **Monatsbericht** |
 | Wochenrückblick | sonntags ab 18 Uhr (Serverzeit, ggf. `TZ=Europe/Berlin` setzen) für die Woche Mo–So | Ausgaben, Einnahmen, Vergleich mit dem Ø der letzten 8 Wochen, Kategorien, größte Ausgaben, Auffälliges, Buchungen ohne Kategorie, Stand der Ziele und einen fertigen mehrzeiligen Text (`text`) |
 | Warnungen | bei jeder neuen Warnung (einmalig) | `art` (grosse_buchung, preisaenderung, ausgeblieben), `titel`, `text`, `details` |
 | Kategorie übernehmen | Kategorie in den Buchungsdetails, „Übernehmen“ bei einem Vorschlag, Labor „Änderungen an n8n übergeben“ | `kategorie_setzen` bzw. `kategorien_uebernehmen` – siehe unten |

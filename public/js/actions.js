@@ -14,7 +14,7 @@ const DEFAULT_BODY = `{
 
 const TRIGGERS = {
   manual: { label: 'Per Knopf', run: '▶ Ausführen', hint: 'Startet, wenn du auf „Ausführen“ klickst. Mitgeschickt wird der gewählte Zeitraum.' },
-  'report-salary': { label: 'Monatsabschluss (Gehaltsmonat)', run: '▶ Letzten Gehaltsmonat jetzt senden', hint: 'Startet automatisch, sobald ein Gehaltsmonat abgeschlossen ist – mit Einnahmen, Ausgaben, Kategorien, Zielen, größten Buchungen und einem fertigen Text. Body leer lassen = alle Daten als JSON.' },
+  'report-salary': { label: 'Monatsabschluss (Gehaltsmonat)', run: '▶ Letzten Gehaltsmonat jetzt senden', hint: 'Startet automatisch, sobald ein Gehaltsmonat abgeschlossen ist – mit Einnahmen, Ausgaben, Vergleich zu Vormonat, Vorjahresmonat und Ø 12 Monate, Kategorien, Zielen, größten Buchungen, Preisänderungen und neuen festen Zahlungen sowie einem fertigen Text. Body leer lassen = alle Daten als JSON.' },
   'report-calendar': { label: 'Monatsabschluss (Kalendermonat)', run: '▶ Letzten Monat jetzt senden', hint: 'Wie oben, aber zum Monatswechsel am 1.' },
   'report-week': { label: 'Wochenrückblick (sonntags)', run: '▶ Wochenrückblick jetzt senden', hint: 'Startet jeden Sonntag ab 18 Uhr (Serverzeit) mit der laufenden Woche Mo–So: Ausgaben, Einnahmen, Vergleich mit dem Schnitt der letzten 8 Wochen, Top-Kategorien, größte Ausgaben, Auffälliges, Buchungen ohne Kategorie und Stand der Ziele – plus fertiger Text (Feld „text“, z. B. für Telegram). Body leer lassen = alle Daten als JSON.' },
   alerts: { label: 'Warnungen', run: '▶ Testwarnung senden', hint: 'Startet bei jeder neuen Warnung: große Ausgabe, Abo mit neuem Betrag, ausgebliebene Zahlung. Jede Warnung wird nur einmal gesendet.' },
