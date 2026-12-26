@@ -66,6 +66,8 @@ als frischere Alternative zur Standardoberfläche, wenn du deine Finanzen einfac
     November ggü. dem Vorjahres-November), je Feld die Veränderung zum Vormonat, rechts letzter ggü. erstem
     Monat; oben in Klartext, wo du am meisten mehr bzw. weniger ausgegeben hast; Klick zeigt die Buchungen
   - Verteilung: Anteils-Leiste, Ausgaben nach Wochentag und nach Betragshöhe
+  - Detailseite je Kategorie bzw. Tag mit **Kalender** der letzten 12 Monate (ein Feld pro Tag wie im
+    Jahresrückblick – wann fällt „Restaurant“ an, werktags oder am Wochenende? Klick zeigt die Buchungen)
   - Hinweis, wie viel noch „Ohne Kategorie“ ist
 - **Tags** – dieselbe Analyse (Vergleich, Matrix, Detailseite) nach Tags, z. B. „Urlaub 2026“
   quer über alle Kategorien; die Tag-Seite zeigt außerdem den Tag **als Projekt**: Kosten gesamt über

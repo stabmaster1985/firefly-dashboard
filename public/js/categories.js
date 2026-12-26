@@ -10,6 +10,7 @@ import { skeleton, fill, card, stat, signedAmount, mainCurrency, sum, counterpar
 import { shareStrip, weekdayChart, sizeChart } from './dist.js';
 import { loadGoals, saveGoal, goalStatus, goalBar } from './goals.js';
 import { previousRange, yearAgoRange, remainderWindows, forecastTotalWith } from './periods.js';
+import { spendCalendar } from './year.js';
 
 export const NO_CATEGORY = '0';
 
@@ -770,6 +771,7 @@ async function detail(view, { period, params, id, dimKey }) {
       ${card('d-chart', 'Monatsverlauf', { meta: `${fmtMonth(months[0].label)} – ${fmtMonth(months.at(-1).label)}${months[0].label === months[0][1] ? ' · Gehaltsmonate' : ''}` })}
       ${isNone && kind === 'expense' ? card('d-suggest', 'Vorschläge zum Kategorisieren', { filter: true, meta: '<span id="d-suggest-meta"></span>' }) : ''}
       ${card('d-dist', 'Verteilung', { meta: esc(period.label) })}
+      ${card('d-cal', 'Kalender', { meta: '<span id="d-cal-meta">letzte 12 Monate</span>' })}
       ${card('d-partners', K.partner, { span: 'span-5', filter: true })}
       ${card('d-tx', 'Buchungen', { span: 'span-7', filter: true, meta: '<span id="d-sort"></span>' })}
     </div>`;
@@ -806,6 +808,17 @@ async function detail(view, { period, params, id, dimKey }) {
   const txs = nameP.then((name) =>
     api.getAll('transactions', { start, end, type: K.txType }).then((groups) =>
       api.flattenTransactions(groups).filter((t) => t.type === K.txType && (isNone ? !t.category_name : D.belongs(t, id, name)))));
+
+  // Kalender der letzten 12 Monate (unabhängig vom Zeitraum): an welchen Tagen fällt das an?
+  const calEnd = today();
+  const calStart = new Date(calEnd.getFullYear(), calEnd.getMonth() - 11, 1);
+  fill($('d-cal'), () => nameP.then((name) => api.getAll('transactions', { start: calStart, end: calEnd, type: K.txType }).then((groups) =>
+    api.flattenTransactions(groups).filter((t) => t.type === K.txType && (isNone ? !t.category_name : D.belongs(t, id, name))))), (el, list) => {
+    const info = spendCalendar(el, list, { first: calStart, last: new Date(calEnd.getFullYear(), calEnd.getMonth() + 1, 0), end: calEnd, noun: K.label });
+    const active = info.days - info.freeDays;
+    const meta = view.querySelector('#d-cal-meta');
+    if (meta) meta.textContent = `letzte 12 Monate · an ${active} von ${info.days} Tagen`;
+  }, skeleton(3, 30));
 
   nameP.then((name) => {
     if (view.contains($('d-total'))) {

@@ -28,7 +28,7 @@ export const PAGES = {
     what: 'Alles zu einer Kategorie oder einem Tag: Verlauf, Top-Empfänger, Verteilung, Buchungen.',
     app: 'Liest die Buchungen der Kategorie aus Firefly. Bei „Ohne Kategorie“ zeigt es zusätzlich Vorschläge aus ähnlichen, schon kategorisierten Buchungen.',
     firefly: 'Nur lesen – außer du nutzt „Übernehmen“ bei einem Vorschlag oder setzt in den Buchungsdetails eine Kategorie. ' + VIA_N8N,
-    cards: ['d-project', 'd-chart', 'd-suggest', 'd-dist', 'd-partners', 'd-tx'],
+    cards: ['d-project', 'd-chart', 'd-suggest', 'd-dist', 'd-cal', 'd-partners', 'd-tx'],
   },
   recurring: {
     title: 'Wiederkehrend',
@@ -200,6 +200,7 @@ export const CARDS = {
   'd-project': { title: 'Tag als Projekt', what: 'Nur bei Tags: alle Buchungen mit diesem Tag über die ganze Zeit – z. B. „Urlaub Italien“ oder „Renovierung Bad“.', app: 'Kosten gesamt (Ausgaben minus Erstattungen mit demselben Tag), Zeitraum von der ersten bis zur letzten Buchung, Aufteilung nach Kategorie und die größten Posten (Klick zeigt Details). Gilt unabhängig vom Zeitraum oben rechts.', firefly: READ_ONLY },
   'd-chart': { title: 'Monatsverlauf', what: 'Die Kategorie Monat für Monat mit Durchschnittslinie (und Ziel).', app: 'Klick auf einen Balken zeigt die Buchungen des Monats.', firefly: READ_ONLY },
   'd-suggest': { title: 'Vorschläge zum Kategorisieren', what: 'Für Buchungen ohne Kategorie: eine Kategorie aus ähnlichen, bereits kategorisierten Buchungen (gleicher Empfänger oder ähnlicher Text).', app: 'Vorschlag übernehmen oder eine andere Kategorie wählen – beim Tippen zeigt die Liste, welche Kategorien es schon gibt, und warnt vor ähnlichen Namen („Meintest du?“). Gibt es mehrere Buchungen desselben Händlers, setzt „alle … von“ (angehakt) die Kategorie für alle auf einmal. Für künftige Buchungen: Seite „Zuordnen“.', firefly: '„Setzen“ startet die Automation „Kategorie übernehmen“: Der n8n-Workflow setzt die Kategorie der gewählten Buchung(en) in Firefly – künftige Buchungen bleiben unberührt (dafür eine Regel, z. B. über Zuordnen → „In Firefly übernehmen“). „In Firefly“ öffnet die Buchung zum Bearbeiten.' },
+  'd-cal': { title: 'Kalender', what: 'Ein Feld pro Tag der letzten 12 Monate – je dunkler, desto mehr in dieser Kategorie bzw. mit diesem Tag. Gilt unabhängig vom Zeitraum oben rechts.', app: 'Darunter Ø pro Tag, werktags ggü. Wochenende und der teuerste Tag; Klick auf einen Tag zeigt seine Buchungen. Wie der Ausgaben-Kalender im Jahresrückblick.', firefly: READ_ONLY },
   'd-dist': { title: 'Verteilung', what: 'Wann und in welcher Höhe in dieser Kategorie ausgegeben wird.', app: '', firefly: READ_ONLY },
   'd-partners': { title: 'Top-Empfänger', what: 'An wen das Geld in dieser Kategorie geht.', app: 'Klick öffnet die Empfänger-Seite.', firefly: READ_ONLY },
   'd-tx': { title: 'Buchungen', what: 'Alle Buchungen der Kategorie im Zeitraum.', app: 'Klick zeigt Details; dort ggf. Kategorie/Tags ändern.', firefly: 'Nur bei „Kategorie setzen“ / Tags in den Details – über n8n.' },

@@ -144,7 +144,10 @@ export async function yearReview(view, { params }) {
     bindTxDetails(el, (i) => top[Number(i)]?.t);
   }, skeleton(6));
 
-  fill($('y-cal'), () => txs, (el, items) => calendar(el, items, year, end), skeleton(3, 30));
+  fill($('y-cal'), () => txs, (el, items) => {
+    const info = spendCalendar(el, items, { first: new Date(year, 0, 1), last: new Date(year, 11, 31), end });
+    el.closest('.card').querySelector('#y-cal-meta').textContent = `${info.days} Tage · ${info.freeDays} ohne Ausgaben`;
+  }, skeleton(3, 30));
 
   fill($('y-subs'), () => loadRecurring('expense'), (el, { items }) => {
     const active = items.filter((r) => r.active);
@@ -163,7 +166,11 @@ export async function yearReview(view, { params }) {
 
 const WD = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 
-function calendar(el, items, year, end) {
+/**
+ * Kalender-Heatmap der Ausgaben von first bis last (Tage nach end ausgegraut); Klick auf einen Tag zeigt
+ * seine Buchungen. Auch auf Kategorie- und Tag-Seiten (categories.js). → { days, freeDays }
+ */
+export function spendCalendar(el, items, { first, last, end, noun = 'Ausgaben' }) {
   const code = mainCurrency(items);
   const byDay = new Map();
   for (const t of items.filter((x) => x.currency_code === code)) {
@@ -179,8 +186,6 @@ function calendar(el, items, year, end) {
   const steps = [q(0.25), q(0.5), q(0.75), q(0.93)];
   const level = (v) => (v <= 0 ? 0 : 1 + steps.filter((s) => v > s).length);
 
-  const first = new Date(year, 0, 1);
-  const last = new Date(year, 11, 31);
   const gridStart = addDays(first, -((first.getDay() + 6) % 7)); // Montag davor
   const cells = [];
   const monthCols = [];
@@ -190,9 +195,9 @@ function calendar(el, items, year, end) {
   const weekdayN = [0, 0, 0, 0, 0, 0, 0];
   for (let d = gridStart, i = 0; d <= last; d = addDays(d, 1), i++) {
     const key = isoDate(d);
-    const inYear = d.getFullYear() === year;
+    const inYear = d >= first && d <= last;
     const future = d > end;
-    if (inYear && d.getDate() === 1) monthCols.push([Math.floor(i / 7), fmtDate(d, { month: 'short' })]);
+    if (inYear && (d.getDate() === 1 || +d === +first)) monthCols.push([Math.floor(i / 7), fmtDate(d, { month: 'short' })]);
     if (!inYear || future) {
       cells.push(`<i class="cal-day cal-out${future && inYear ? ' cal-future' : ''}"></i>`);
       continue;
@@ -203,14 +208,13 @@ function calendar(el, items, year, end) {
     const wd = (d.getDay() + 6) % 7;
     weekday[wd] += v;
     weekdayN[wd] += 1;
-    const tip = `${WD[wd]}, ${fmtDate(d)}: ${v ? `${money(v, code)} (${byDay.get(key).list.length} Buchung${byDay.get(key).list.length === 1 ? '' : 'en'})` : 'keine Ausgaben'}`;
+    const tip = `${WD[wd]}, ${fmtDate(d)}: ${v ? `${money(v, code)} (${byDay.get(key).list.length} Buchung${byDay.get(key).list.length === 1 ? '' : 'en'})` : `keine ${noun}`}`;
     cells.push(`<button type="button" class="cal-day l${level(v)}" data-day="${key}" data-tip="${esc(tip)}" aria-label="${esc(tip)}"></button>`);
   }
   const weeks = Math.ceil(cells.length / 7);
   const top = [...byDay.entries()].sort((a, b) => b[1].sum - a[1].sum)[0];
   const total = sum([...byDay.values()], (d) => d.sum);
   const avgWd = (idx) => sum(idx, (i) => weekday[i]) / Math.max(1, sum(idx, (i) => weekdayN[i]));
-  el.closest('.card').querySelector('#y-cal-meta').textContent = `${days} Tage · ${freeDays} ohne Ausgaben`;
   el.innerHTML = `<div class="cal-wrap"><div class="cal" style="--weeks:${weeks}">
       <div class="cal-months">${monthCols.map(([col, label]) => `<span style="grid-column:${col + 1}">${esc(label)}</span>`).join('')}</div>
       <div class="cal-wd">${WD.map((w, i) => `<span>${i % 2 ? '' : w}</span>`).join('')}</div>
@@ -223,7 +227,7 @@ function calendar(el, items, year, end) {
       <span>Wochenende Ø <b>&nbsp;${money(avgWd([5, 6]), code)}</b></span>
       ${top ? `<span>Teuerster Tag <b>&nbsp;${fmtDate(top[0])}: ${money(top[1].sum, code)}</b></span>` : ''}
     </div>
-    <div class="cal-detail" id="y-cal-day"></div>`;
+    <div class="cal-detail"></div>`;
   // am Handy passt das Jahr nicht in die Breite – die jüngsten Wochen zeigen, nicht den Januar
   const calWrap = el.querySelector('.cal-wrap');
   const lastDay = [...el.querySelectorAll('button.cal-day')].pop();
@@ -232,7 +236,7 @@ function calendar(el, items, year, end) {
     calWrap.scrollLeft = Math.max(0, offset - calWrap.clientWidth + 24);
   }
 
-  const detail = el.querySelector('#y-cal-day');
+  const detail = el.querySelector('.cal-detail');
   let rows = [];
   bindTxDetails(detail, (i) => rows[Number(i)]);
   el.querySelector('.cal-grid').addEventListener('click', (e) => {
@@ -246,6 +250,7 @@ function calendar(el, items, year, end) {
       ? `<div class="table-wrap"><table><tbody>${rows.map((t, i) => `<tr ${txAttrs(i)}>
           <td><div class="desc">${esc(t.description)}</div><div class="flow">${esc(counterparty(t))}${t.category_name ? ` · ${esc(t.category_name)}` : ''}</div></td>
           <td class="num">${money(t.amount, t.currency_code)}</td></tr>`).join('')}</tbody></table></div>`
-      : '<div class="empty">Keine Ausgaben an diesem Tag.</div>'}`;
+      : `<div class="empty">Keine ${noun} an diesem Tag.</div>`}`;
   });
+  return { days, freeDays };
 }
