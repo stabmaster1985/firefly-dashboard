@@ -184,8 +184,12 @@ export function csvArchive(el, { load, memory, editAction = () => null }) {
   }
 
   /** Eigenes Konto zur IBAN einer CSV-Zeile (Umbuchung) – nicht nachtragen, sondern auf dem anderen Konto prüfen. */
-  const ownAccount = (x) => (x.iban ? accounts.find((a) => a.iban && a.iban === String(x.iban).replace(/\s+/g, '').toUpperCase()) : null);
-  const addable = (g, x) => g.acc && !ownAccount(x);
+  const normIban = (v) => String(v || '').replace(/\s+/g, '').toUpperCase();
+  const anyOwn = (x) => (x.iban ? accounts.find((a) => a.iban && a.iban === normIban(x.iban)) : null);
+  // Gegen-IBAN = ein ANDERES eigenes Konto → Umbuchung. Steht dort die IBAN dieses Kontos selbst (Bank-Entgelte wie
+  // „Ausgabe einer Debitkarte“, Kontoführung, Zinsen), ist es eine normale Ausgabe/Einnahme.
+  const ownAccount = (x, g) => { const a = anyOwn(x); return a && a.id !== String(g?.acc?.id) ? a : null; };
+  const addable = (g, x) => g.acc && !ownAccount(x, g);
   // ältere Prüfungen haben die Angaben zum Nachtragen (Name, Text …) noch nicht – erst „Neu prüfen“
   const complete = (x) => x.valuta !== undefined && !blank(x);
   // Zeile ohne Empfänger und ohne Text: nicht blind anlegen („Buchung aus Bank-CSV · an (unbekannt)“)
@@ -195,7 +199,7 @@ export function csvArchive(el, { load, memory, editAction = () => null }) {
   function missingBlock(g, s, item, hint) {
     const can = Boolean(editAction());
     const reasonBadge = (x) => {
-      const own = ownAccount(x);
+      const own = ownAccount(x, g);
       if (own) return ` <span class="badge warn" title="Die Gegen-IBAN gehört zu deinem Konto „${esc(own.name)}“. Vermutlich steht die Bewegung dort als Ausgabe/Einnahme statt als Umbuchung – dann fehlt sie hier. Auf „${esc(own.name)}“ prüfen und dort zur Umbuchung machen.">Umbuchung von/zu ${esc(own.name)}</span>`;
       if (x.reason === 'doppelt') return ' <span class="badge warn" title="Dieselbe Zeile (Tag, Betrag, Empfänger, Text) steht zweimal in der Bank-CSV, eine davon ist in Firefly. Der Data Importer hält die zweite für ein Duplikat (gleicher Inhalt = gleiche Prüfsumme) und lehnt sie ab – ein erneuter Import hilft daher nicht. Nachtragen legt sie ohne Duplikat-Prüfung an.">zweimal bei der Bank – als Duplikat abgelehnt</span>';
       if (x.reason === 'neu') return ` <span class="badge" title="Liegt nach der letzten Buchung dieses Kontos in Firefly${s.lastFf ? ` (${fmtDate(s.lastFf)})` : ''} – der Import fehlt noch oder ist abgebrochen (z. B. Zeitüberschreitung). Am einfachsten die CSV noch einmal importieren; schon vorhandene Zeilen überspringt der Importer.">noch nicht importiert</span>`;
@@ -454,7 +458,9 @@ export function csvArchive(el, { load, memory, editAction = () => null }) {
       try {
         await runCleanupTask(editAction(), 'buchungen_anlegen', {
           buchungen: picked.map((x) => ({
-            konto_id: g.acc.id, datum: x.date, betrag: x.amount, name: x.name || '', iban: x.iban || '', bic: x.bic || '',
+            konto_id: g.acc.id, datum: x.date, betrag: x.amount, name: x.name || (anyOwn(x) ? 'Bank (Entgelt/Zinsen)' : ''),
+            // eigene IBAN nie als Gegenkonto schicken – Firefly würde sie dem Bestandskonto zuordnen
+            iban: anyOwn(x) ? '' : x.iban || '', bic: anyOwn(x) ? '' : x.bic || '',
             beschreibung: x.btext || x.purpose || x.name || 'Buchung aus Bank-CSV', notiz: x.purpose || '',
           })),
         }, 'Buchungen anlegen');
