@@ -871,6 +871,11 @@ function netWorth(el, order) {
         ...datasets.map((s, i) => ({ label: s.label, data: ks.map((k) => value(perAccount[i], k)), color: seriesColor(order.has(s.label) ? order.get(s.label) : i) })),
       ];
       const change = tot.length ? tot[tot.length - 1] - tot[0] : 0;
+      // Veränderung je Monat (Monatsende ggü. Vormonat)
+      const steps = tot.slice(1).map((v, i) => v - tot[i]);
+      const best = steps.length ? Math.max(...steps) : 0;
+      const worst = steps.length ? Math.min(...steps) : 0;
+      const last12 = sum(steps.slice(-12), (v) => v);
       const months = Math.max(1, tot.length - 1);
       const max = Math.max(...tot);
       box.innerHTML = `<div class="legend worth-stats">
@@ -880,8 +885,26 @@ function netWorth(el, order) {
           <span>Höchststand <b>&nbsp;${money(max, code)}</b>&nbsp;(${esc(label(ks[tot.indexOf(max)] || ''))})</span>
         </div>
         ${legend(series)}<div class="chart-box tall" style="margin-top:12px"><canvas aria-label="Vermögen über die Zeit"></canvas></div>
-        <div class="legend" style="margin-top:8px"><span>Monatsendstände aller Konten, die Firefly in der Kontenübersicht zeigt; Verbindlichkeiten nicht abgezogen.</span></div>`;
+        ${steps.length ? `<h3 class="sub-h" style="margin-top:18px">Veränderung je Monat</h3>
+        <div class="legend worth-stats">
+          <span>Im Plus <b>&nbsp;${steps.filter((v) => v > 0).length} von ${steps.length}</b>&nbsp;Monaten</span>
+          <span>Bester Monat <b class="good">&nbsp;${money(best, code, { signed: true })}</b>&nbsp;(${esc(label(ks[steps.indexOf(best) + 1]))})</span>
+          <span>Schwächster <b class="${worst < 0 ? 'bad' : ''}">&nbsp;${money(worst, code, { signed: true })}</b>&nbsp;(${esc(label(ks[steps.indexOf(worst) + 1]))})</span>
+          ${steps.length >= 12 ? `<span>Letzte 12 Monate <b class="${last12 >= 0 ? 'good' : 'bad'}">&nbsp;${money(last12, code, { signed: true })}</b></span>` : ''}
+        </div>
+        <div class="chart-box" style="margin-top:12px"><canvas class="worth-steps" aria-label="Veränderung des Vermögens je Monat"></canvas></div>` : ''}
+        <div class="legend" style="margin-top:8px"><span>Monatsendstände aller Konten, die Firefly in der Kontenübersicht zeigt; Verbindlichkeiten nicht abgezogen. „Veränderung je Monat“: Monatsende ggü. dem Monatsende davor – gespart plus Wertänderungen, ohne Umbuchungen zwischen eigenen Konten.</span></div>`;
       lineChart(box.querySelector('canvas'), { labels: ks.map((k) => `${k}-01`), series, currency: code, format: fmtMonth });
+      if (steps.length) {
+        const pos = cssVar('--positive');
+        const neg = cssVar('--negative');
+        barChart(box.querySelector('.worth-steps'), {
+          labels: ks.slice(1).map((k) => fmtMonth(new Date(Number(k.slice(0, 4)), Number(k.slice(5, 7)) - 1, 1))),
+          series: [{ label: 'Veränderung', data: steps, color: steps.map((v) => (v >= 0 ? pos : neg)) }],
+          currency: code,
+          average: sum(steps, (v) => v) / steps.length,
+        });
+      }
     }, skeleton(1, 340));
   };
   rangeEl.addEventListener('click', (e) => {
