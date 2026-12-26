@@ -131,7 +131,8 @@ als frischere Alternative zur Standardoberfläche, wenn du deine Finanzen einfac
   **Als Gruppe ins Labor** – das funktioniert auch für Buchungen, die älter als die
   24 Monate des Labors sind (die Gruppe merkt sich, wo sie in Firefly liegen)
 - **Konten** – Kontostände und Verlauf als Liniendiagramm, **Vermögensverlauf** über 1–10 Jahre
-  (Monatsendstände, Veränderung, Ø pro Monat, Höchststand), Verbindlichkeiten; Klick auf ein
+  (Monatsendstände je Konto und gesamt, Veränderung, Ø pro Monat, Höchststand) samt **Veränderung je
+  Monat** als Balken (Plus/Minus, bester und schwächster Monat, letzte 12 Monate), Verbindlichkeiten; Klick auf ein
   Konto öffnet die **Kontoseite** mit Saldo-Verlauf, Ein-/Ausgängen je Monat, Verteilung nach
   Kategorie und allen Buchungen (Details per Klick)
 - **Ziele je Kategorie** – Monatsziel direkt im Dashboard festlegen (unabhängig von

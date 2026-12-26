@@ -200,7 +200,7 @@ export const CARDS = {
   'r-table': { title: 'Regelmäßige Zahlungen', what: 'Erkannte Abos und Verträge mit Rhythmus, typischem Betrag, Kosten pro Jahr und nächster erwarteter Zahlung.', app: 'Zahlungen, die länger ausgeblieben sind, gelten als vermutlich beendet; „Inkl. beendete“ zeigt sie mit an. „erst 2× – unsicher“: nur zwei gleiche Zahlungen im Abstand von einem halben oder ganzen Jahr – das kann auch eine einmalige Zahlung in zwei Raten sein (Anzahlung und Restzahlung); steht „Anzahlung“, „Restzahlung“ o. ä. im Text, gilt sie gar nicht erst als Vertrag. Kein Vertrag? ✎ → „kein Vertrag – ausblenden“.', firefly: READ_ONLY },
   // Konten
   'acc-chart': { title: 'Kontostand-Verlauf', what: 'Kontostände im gewählten Zeitraum.', app: '', firefly: READ_ONLY },
-  'acc-worth': { title: 'Vermögensverlauf', what: 'Summe aller Konten über 1–10 Jahre (Monatsendstände).', app: 'Verbindlichkeiten sind nicht abgezogen.', firefly: READ_ONLY },
+  'acc-worth': { title: 'Vermögensverlauf', what: 'Summe aller Konten über 1–10 Jahre (Monatsendstände), dazu je Konto – und darunter die Veränderung je Monat als Balken (grün Plus, rot Minus, gestrichelt der Schnitt).', app: 'Veränderung je Monat = Monatsende ggü. dem Monatsende davor: gespart plus Wertänderungen; Umbuchungen zwischen eigenen Konten heben sich auf. Verbindlichkeiten sind nicht abgezogen.', firefly: READ_ONLY },
   'a-chart': { title: 'Kontostand', what: 'Saldo-Verlauf des Kontos.', app: '', firefly: READ_ONLY },
   'a-months': { title: 'Ein- und Ausgänge je Monat', what: 'Was auf dem Konto rein- und rausging.', app: '', firefly: READ_ONLY },
   'a-cats': { title: 'Ausgaben nach Kategorie', what: 'Wofür von diesem Konto ausgegeben wurde.', app: '', firefly: READ_ONLY },
