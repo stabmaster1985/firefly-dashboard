@@ -766,6 +766,7 @@ async function detail(view, { period, params, id, dimKey }) {
       <section class="card span-3" id="d-avg"></section>
       <section class="card span-3" id="d-count"></section>
       <section class="card span-3" id="d-per"></section>
+      ${dimKey === 'tag' ? card('d-project', 'Als Projekt: alles mit diesem Tag', { meta: 'gesamte Zeit, unabhängig vom Zeitraum' }) : ''}
       ${card('d-chart', 'Monatsverlauf', { meta: `${fmtMonth(months[0].label)} – ${fmtMonth(months.at(-1).label)}${months[0].label === months[0][1] ? ' · Gehaltsmonate' : ''}` })}
       ${isNone && kind === 'expense' ? card('d-suggest', 'Vorschläge zum Kategorisieren', { filter: true, meta: '<span id="d-suggest-meta"></span>' }) : ''}
       ${card('d-dist', 'Verteilung', { meta: esc(period.label) })}
@@ -801,6 +802,7 @@ async function detail(view, { period, params, id, dimKey }) {
 
   // Buchungen des Zeitraums (der Server hält sie je Monat bereit) – hier nur nach Kategorie bzw. Tag filtern.
   // So erscheinen auch automatisch zugeordnete Buchungen bei ihrer Kategorie.
+  if (dimKey === 'tag') projectCard($('d-project'), id, nameP);
   const txs = nameP.then((name) =>
     api.getAll('transactions', { start, end, type: K.txType }).then((groups) =>
       api.flattenTransactions(groups).filter((t) => t.type === K.txType && (isNone ? !t.category_name : D.belongs(t, id, name)))));
@@ -1107,4 +1109,62 @@ function suggestCategories(list, reference) {
       };
     })
     .sort((a, b) => b.confidence - a.confidence || String(b.t.date).localeCompare(String(a.t.date)));
+}
+
+// ---------------------------------------------------------------------------
+// Tag als Projekt („Urlaub Italien“, „Renovierung Bad“): alle Buchungen mit dem Tag über die ganze Zeit
+
+/** Kennzahlen eines Projekts aus seinen Buchungen. Rein rechnerisch. */
+export function projectSummary(txs, code) {
+  const own = txs.filter((t) => t.currency_code === code && (t.type === 'withdrawal' || t.type === 'deposit'));
+  const out = own.filter((t) => t.type === 'withdrawal');
+  const back = own.filter((t) => t.type === 'deposit');
+  const dates = own.map((t) => String(t.date).slice(0, 10)).sort();
+  const cats = new Map();
+  for (const t of out) {
+    const k = t.category_name || 'Ohne Kategorie';
+    cats.set(k, (cats.get(k) || 0) + Number(t.amount));
+  }
+  const months = new Map();
+  for (const t of out) {
+    const k = String(t.date).slice(0, 7);
+    months.set(k, (months.get(k) || 0) + Number(t.amount));
+  }
+  return {
+    spent: sum(out, (t) => Number(t.amount)),
+    refunded: sum(back, (t) => Number(t.amount)),
+    count: own.length,
+    first: dates[0] || null,
+    last: dates.at(-1) || null,
+    categories: [...cats].map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value),
+    months: [...months].sort((a, b) => a[0].localeCompare(b[0])),
+    biggest: [...out].sort((a, b) => b.amount - a.amount).slice(0, 5),
+  };
+}
+
+function projectCard(el, id, nameP) {
+  fill(el, () => api.getAll(`tags/${encodeURIComponent(id)}/transactions`, { start: '1970-01-01', end: today() }).then(api.flattenTransactions), (box, txs) => {
+    const code = mainCurrency(txs);
+    const p = projectSummary(txs, code);
+    if (!p.count) return (box.innerHTML = '<div class="empty">Keine Ein- oder Ausgaben mit diesem Tag.</div>');
+    const days = p.first ? Math.round((new Date(p.last) - new Date(p.first)) / 86_400_000) + 1 : 0;
+    const span = p.first === p.last ? fmtDate(p.first) : `${fmtDate(p.first)} – ${fmtDate(p.last)}`;
+    const net = p.spent - p.refunded;
+    nameP.then((name) => {
+      const h = el.closest('.card')?.querySelector('h2 .card-fold span');
+      if (h && name) h.textContent = `Projekt „${name}“: alles mit diesem Tag`;
+    }).catch(() => {});
+    box.innerHTML = `<div class="legend worth-stats">
+        <span>Kosten gesamt <b>&nbsp;${money(net, code)}</b>${p.refunded ? `&nbsp;(${money(p.spent, code)} ausgegeben, ${money(p.refunded, code)} zurück)` : ''}</span>
+        <span>Zeitraum <b>&nbsp;${span}</b>${days > 1 ? `&nbsp;(${days} Tage)` : ''}</span>
+        <span>Buchungen <b>&nbsp;${p.count}</b></span>
+        ${p.months.length > 1 ? `<span>verteilt auf <b>&nbsp;${p.months.length} Monate</b></span>` : ''}
+      </div>
+      ${p.categories.length ? `<h3 class="sub-h" style="margin-top:14px">Wofür</h3>${shareStrip(p.categories, { code })}` : ''}
+      ${p.biggest.length ? `<h3 class="sub-h" style="margin-top:14px">Größte Posten</h3><div class="list">${p.biggest.map((t) => `<div class="row" ${txAttrs(`${t.groupId}|${t.transaction_journal_id}`)}>
+          <div style="min-width:0"><div class="title">${esc(t.description)}</div><div class="subtitle">${fmtDate(t.date)} · ${esc(counterparty(t) || '')}${t.category_name ? ` · ${esc(t.category_name)}` : ''}</div></div>
+          <div class="amount">${money(t.amount, code)}</div></div>`).join('')}</div>` : ''}`;
+    const byKey = new Map(txs.map((t) => [`${t.groupId}|${t.transaction_journal_id}`, t]));
+    bindTxDetails(box, (key) => byKey.get(key));
+  }, skeleton(3));
 }

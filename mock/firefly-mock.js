@@ -173,6 +173,17 @@ for (let m = new Date(firstDay); m <= today; m = new Date(m.getFullYear(), m.get
   }
   if (rand() < 0.4) add(day(1 + Math.floor(rand() * 28)), 'withdrawal', between(10, 90), pick(['Apotheke', 'Zahnarzt Zuzahlung', 'Physiotherapie']), giro, ext('Praxis / Apotheke'), { category: 'Gesundheit' });
   if (mo === 6) add(day(14), 'withdrawal', 1240, 'Sommerurlaub Ostsee', kk, ext('Booking.com'), { category: 'Urlaub', tags: ['Urlaub'] });
+  // Projekt über zwei Monate und mehrere Kategorien (Tag-Seite „Als Projekt“)
+  const monthsBack = (today.getFullYear() - y) * 12 + today.getMonth() - mo;
+  if (monthsBack === 4) {
+    add(day(6), 'withdrawal', 186.4, 'Fliesen und Kleber', giro, ext('Hornbach'), { category: 'Haushalt', tags: ['Renovierung Bad'] });
+    add(day(9), 'withdrawal', 64.9, 'Silikon, Werkzeug', giro, ext('OBI'), { category: 'Haushalt', tags: ['Renovierung Bad'] });
+    add(day(20), 'withdrawal', 890, 'Fliesenleger Rechnung 2311', giro, ext('Fliesen Kaya'), { category: 'Handwerker', tags: ['Renovierung Bad'] });
+  }
+  if (monthsBack === 3) {
+    add(day(4), 'withdrawal', 349, 'Waschtisch mit Unterschrank', kk, ext('Megabad'), { category: 'Einrichtung', tags: ['Renovierung Bad'] });
+    add(day(11), 'deposit', 49, 'Rücksendung Armatur', ext('Megabad'), kk, { category: 'Einrichtung', tags: ['Renovierung Bad'] });
+  }
   if (rand() < 0.3) add(day(1 + Math.floor(rand() * 28)), 'withdrawal', between(20, 60), 'Geschenk', kk, ext(pick(['Thalia', 'Blumen Meyer', 'Amazon'])), { category: 'Geschenke' });
   // Schreibvarianten desselben Händlers (für „Gegenkonten zusammenführen“)
   if (rand() < 0.5) add(day(1 + Math.floor(rand() * 28)), 'withdrawal', between(12, 60), 'Einkauf REWE', giro, ext(pick(['REWE SAGT DANKE 4711', 'REWE Markt GmbH'])), { category: 'Lebensmittel' });

@@ -66,7 +66,8 @@ als frischere Alternative zur Standardoberfläche, wenn du deine Finanzen einfac
   - Verteilung: Anteils-Leiste, Ausgaben nach Wochentag und nach Betragshöhe
   - Hinweis, wie viel noch „Ohne Kategorie“ ist
 - **Tags** – dieselbe Analyse (Vergleich, Matrix, Detailseite) nach Tags, z. B. „Urlaub 2026“
-  quer über alle Kategorien
+  quer über alle Kategorien; die Tag-Seite zeigt außerdem den Tag **als Projekt**: Kosten gesamt über
+  die ganze Zeit (abzüglich Erstattungen), Zeitraum, Aufteilung nach Kategorie und größte Posten
 - **Wiederkehrend** – erkennt regelmäßige Zahlungen (Abos, Versicherungen, Miete …) automatisch
   aus den Buchungen der letzten 24 Monate: Rhythmus, typischer Betrag, Kosten pro Jahr,
   nächste erwartete Zahlung, vermutlich beendete Verträge. Erkennt auch Abos, die über PayPal

@@ -28,7 +28,7 @@ export const PAGES = {
     what: 'Alles zu einer Kategorie oder einem Tag: Verlauf, Top-Empfänger, Verteilung, Buchungen.',
     app: 'Liest die Buchungen der Kategorie aus Firefly. Bei „Ohne Kategorie“ zeigt es zusätzlich Vorschläge aus ähnlichen, schon kategorisierten Buchungen.',
     firefly: 'Nur lesen – außer du nutzt „Übernehmen“ bei einem Vorschlag oder setzt in den Buchungsdetails eine Kategorie. ' + VIA_N8N,
-    cards: ['d-chart', 'd-suggest', 'd-dist', 'd-partners', 'd-tx'],
+    cards: ['d-project', 'd-chart', 'd-suggest', 'd-dist', 'd-partners', 'd-tx'],
   },
   recurring: {
     title: 'Wiederkehrend',
@@ -191,6 +191,7 @@ export const CARDS = {
   'c-compare': { title: 'Monate vergleichen', what: '2 bis 6 frei gewählte Monate nebeneinander – wo hast du mehr oder weniger ausgegeben? Oben die größten Veränderungen in Klartext, darunter die Matrix.', app: 'Vorauswahl „Letzte 3/6“, „wie Vorjahr“ (Monat ggü. demselben Monat im Vorjahr) oder „Quartal ggü. Vorjahr“; einzelne Monate mit „+ Monat“ dazu oder ✕ weg. Der laufende Monat ist erst bis heute vollständig, daher nimmt die Vorauswahl die abgeschlossenen Monate. ▲▼ im Feld: Veränderung zum Monat links davon; rechts: letzter ggü. erstem Monat. Sortiert nach größter Veränderung oder größten Beträgen. Klick auf ein Feld zeigt die Buchungen. Filter und Auswahl oben wirken mit; bei Gehaltsmonaten werden Gehaltsmonate verglichen.', firefly: READ_ONLY, tips: ['Die Auswahl steht in der Adresse – als Lesezeichen gespeichert, kommt derselbe Vergleich wieder.'] },
   'c-matrix': { title: 'Monatsmatrix', what: 'Kategorien × Monate als Heatmap; auffällige Monate (≥ 50 % über üblich) sind markiert.', app: 'Klick auf ein Feld zeigt dessen Buchungen.', firefly: READ_ONLY },
   // Detail
+  'd-project': { title: 'Tag als Projekt', what: 'Nur bei Tags: alle Buchungen mit diesem Tag über die ganze Zeit – z. B. „Urlaub Italien“ oder „Renovierung Bad“.', app: 'Kosten gesamt (Ausgaben minus Erstattungen mit demselben Tag), Zeitraum von der ersten bis zur letzten Buchung, Aufteilung nach Kategorie und die größten Posten (Klick zeigt Details). Gilt unabhängig vom Zeitraum oben rechts.', firefly: READ_ONLY },
   'd-chart': { title: 'Monatsverlauf', what: 'Die Kategorie Monat für Monat mit Durchschnittslinie (und Ziel).', app: 'Klick auf einen Balken zeigt die Buchungen des Monats.', firefly: READ_ONLY },
   'd-suggest': { title: 'Vorschläge zum Kategorisieren', what: 'Für Buchungen ohne Kategorie: eine Kategorie aus ähnlichen, bereits kategorisierten Buchungen (gleicher Empfänger oder ähnlicher Text).', app: 'Vorschlag übernehmen oder eine andere Kategorie wählen – beim Tippen zeigt die Liste, welche Kategorien es schon gibt, und warnt vor ähnlichen Namen („Meintest du?“). Gibt es mehrere Buchungen desselben Händlers, setzt „alle … von“ (angehakt) die Kategorie für alle auf einmal. Für künftige Buchungen: Seite „Zuordnen“.', firefly: '„Setzen“ startet die Automation „Kategorie übernehmen“: Der n8n-Workflow setzt die Kategorie der gewählten Buchung(en) in Firefly – künftige Buchungen bleiben unberührt (dafür eine Regel, z. B. über Zuordnen → „In Firefly übernehmen“). „In Firefly“ öffnet die Buchung zum Bearbeiten.' },
   'd-dist': { title: 'Verteilung', what: 'Wann und in welcher Höhe in dieser Kategorie ausgegeben wird.', app: '', firefly: READ_ONLY },
