@@ -50,7 +50,9 @@ als frischere Alternative zur Standardoberfläche, wenn du deine Finanzen einfac
   Seiten; „Mehr“ öffnet alle Seiten mit Suchfeld, dort legt „Untere Leiste anpassen“ fest, welche
   vier Seiten unten stehen
 - **Übersicht** – Nettovermögen, Einnahmen und Ausgaben mit Vergleich zur Vorperiode, Saldo &
-  Sparquote, Cashflow der letzten 12 Monate, **Geldfluss-Diagramm** (Einnahmen → Ausgaben →
+  Sparquote, Cashflow der letzten 12 Monate, **Ausgaben im Monatsverlauf** (Summe Tag für Tag gegen
+  den Schnitt der 6 Monate davor – „am 15. sonst 48 % ausgegeben, diesen Monat 61 %“, mit Hochrechnung
+  aufs Monatsende), **Geldfluss-Diagramm** (Einnahmen → Ausgaben →
   Gespart; Klick auf einen Block oder ein Band zeigt die Buchungen dazu, mit Sprung zur Analyse
   oder ins Labor), Ausgaben nach Kategorie, größte Veränderungen je Kategorie und letzte Buchungen
 - **Kategorien** – die Analyse-Seite für Ausgaben und Einnahmen:

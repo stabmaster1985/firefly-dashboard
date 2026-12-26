@@ -37,6 +37,7 @@ export async function overview(view, { period }) {
       ${card('goals', 'Ziele', { span: 'span-6', meta: esc(period.label) })}
       ${card('cashflow', 'Einnahmen & Ausgaben', { span: 'span-8', meta: period.model?.isSalary ? 'letzte 12 Gehaltsmonate' : 'letzte 12 Monate' })}
       ${card('accounts', 'Konten', { span: 'span-4', link: '<a href="#/konten">Alle →</a>' })}
+      ${card('pace', 'Ausgaben im Monatsverlauf', { meta: 'ggü. Ø der 6 Monate davor' })}
       ${card('flow', 'Geldfluss', { meta: `${esc(period.label)} · Einnahmen → Ausgaben` })}
       ${forecastActive(period) ? card('expected', `Erwartet bis ${fmtDate(end, { day: 'numeric', month: 'long' })}`, { filter: true, meta: 'Prognose im Detail' }) : ''}
       ${card('categories', 'Ausgaben nach Kategorie', { span: 'span-6', filter: true, link: '<a href="#/kategorien">Analyse →</a>' })}
@@ -125,6 +126,8 @@ export async function overview(view, { period }) {
       </div>`;
     barChart(el.querySelector('canvas'), { labels: months.map((m) => m.label), series, currency: code });
   }, skeleton(1, 280));
+
+  spendingPace($('pace'), period);
 
   fill($('accounts'), () => api.getAll('accounts', { type: 'asset' }), (el, accounts) => {
     const list = accounts.filter((a) => a.attributes.active !== false);
@@ -760,6 +763,68 @@ async function flowTransactions(panel, n, { start, end, code }) {
 }
 
 // ---------------------------------------------------------------------------
+// Ausgaben im Monatsverlauf: Summe Tag für Tag im gewählten Monat gegen den Schnitt der 6 Monate davor –
+// zeigt mitten im Monat, ob man schneller als sonst ausgibt.
+
+/** Kumulierte Ausgaben je Tag seit Periodenbeginn: [Summe nach Tag 1, nach Tag 2, …] (Länge = Tage der Periode). */
+export function cumulativeByDay(txs, start, end, code) {
+  const days = Math.round((end - start) / 86_400_000) + 1;
+  const perDay = new Array(days).fill(0);
+  for (const t of txs) {
+    if (t.type !== 'withdrawal' || (code && t.currency_code !== code)) continue;
+    const i = Math.round((parseDate(t.date) - start) / 86_400_000);
+    if (i >= 0 && i < days) perDay[i] += Number(t.amount);
+  }
+  let run = 0;
+  return perDay.map((v) => (run += v));
+}
+
+function spendingPace(el, period) {
+  if (!el) return;
+  const M = period.model || CALENDAR;
+  // immer ein (Gehalts-)Monat: der, in dem der Zeitraum endet (bzw. heute, wenn er noch läuft)
+  const key = M.keyOf(period.end > today() ? today() : period.end);
+  const ranges = Array.from({ length: 7 }, (_, i) => M.range(key, -i)); // [aktuell, Vormonat, …]
+  const [cs, ce] = ranges[0];
+  fill(el, () => api.getAll('transactions', { start: ranges[6][0], end: ce > today() ? today() : ce, type: 'withdrawal' }).then(api.flattenTransactions), (box, txs) => {
+    const code = mainCurrency(txs);
+    const cur = cumulativeByDay(txs, cs, ce, code);
+    const past = ranges.slice(1).map(([s, e]) => cumulativeByDay(txs, s, e, code)).filter((c) => c.at(-1) > 0);
+    if (!past.length) return (box.innerHTML = '<div class="empty">Zu wenig frühere Monate für einen Vergleich.</div>');
+    // Ø bis Tag d: kürzere Monate zählen ab ihrem Ende mit ihrer Endsumme
+    const avgAt = (d) => sum(past, (c) => c[Math.min(d, c.length - 1)]) / past.length;
+    const avg = cur.map((_, d) => avgAt(d));
+    const avgTotal = sum(past, (c) => c.at(-1)) / past.length;
+    const t0 = today();
+    const running = t0 >= cs && t0 <= ce;
+    const dayIdx = running ? Math.round((t0 - cs) / 86_400_000) : cur.length - 1;
+    const nowSum = cur[dayIdx];
+    const nowAvg = avg[dayIdx];
+    const share = avgTotal ? nowSum / avgTotal : null;
+    const usual = avgTotal ? nowAvg / avgTotal : null;
+    const diff = nowAvg ? (nowSum - nowAvg) / nowAvg : null;
+    // hochgerechnet: bisher + üblicher Rest des Monats
+    const projected = nowSum + (avgTotal - nowAvg);
+    const cls = diff === null ? '' : diff > 0.1 ? 'bad' : diff < -0.1 ? 'good' : '';
+    const labels = cur.map((_, i) => addDays(cs, i));
+    const series = [
+      { label: running ? 'Dieser Monat (bis heute)' : 'Dieser Monat', data: cur.map((v, i) => (i <= dayIdx ? v : null)), color: seriesColor(1), width: 3 },
+      { label: `Ø ${past.length} Monate davor`, data: avg, color: cssVar('--text-secondary'), dash: [6, 4] },
+    ];
+    const verdict = diff === null ? '' : Math.abs(diff) < 0.1 ? 'im üblichen Rahmen' : diff > 0 ? `${percent(diff)} schneller als sonst` : `${percent(-diff)} langsamer als sonst`;
+    box.innerHTML = `<div class="legend worth-stats">
+        <span>${running ? `Bis heute (Tag ${dayIdx + 1} von ${cur.length})` : 'Ganzer Monat'} <b>&nbsp;${money(nowSum, code)}</b></span>
+        <span>Sonst bis hier <b>&nbsp;${money(nowAvg, code)}</b></span>
+        ${verdict ? `<span><b class="${cls}">${verdict}</b></span>` : ''}
+        ${running && share !== null ? `<span>Vom üblichen Monat verbraucht <b class="${cls}">&nbsp;${percent(share)}</b>&nbsp;(sonst ${percent(usual)})</span>` : ''}
+        ${running ? `<span>Hochgerechnet <b>&nbsp;≈ ${money(projected, code)}</b>&nbsp;(Ø ${money(avgTotal, code)})</span>` : `<span>Ø ganzer Monat <b>&nbsp;${money(avgTotal, code)}</b></span>`}
+      </div>
+      ${legend(series)}<div class="chart-box" style="margin-top:12px"><canvas aria-label="Ausgaben im Monatsverlauf"></canvas></div>
+      <div class="legend" style="margin-top:8px"><span>Summe der Ausgaben Tag für Tag seit Monatsbeginn${M.isSalary ? ' (Gehaltsmonat)' : ''}; „Hochgerechnet“ = bisher + der übliche Rest des Monats.</span></div>`;
+    lineChart(box.querySelector('canvas'), { labels, series, currency: code });
+  }, skeleton(1, 280));
+}
+
 // Vermögensverlauf: Summe aller Konten über Jahre (Monatsendstände)
 
 const WORTH_RANGES = [['1', '1 Jahr'], ['2', '2 Jahre'], ['5', '5 Jahre'], ['10', '10 Jahre']];

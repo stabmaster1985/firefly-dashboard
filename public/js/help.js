@@ -13,7 +13,7 @@ export const PAGES = {
     app: 'Alle Zahlen werden aus Firefly gelesen und für den Zeitraum oben rechts berechnet. Vergleiche beziehen sich auf die Vorperiode bzw. das Vorjahr (umschaltbar über den Zeitraum).',
     firefly: READ_ONLY,
     tips: ['Zeitraum oben rechts: Kalender- oder Gehaltsmonate, eigener Zeitraum.', 'Das Prognose-Symbol (Linie mit Pfeil) blendet Hochrechnungen bis Periodenende ein.', 'Taste „/“ oder Strg+K öffnet die Suche.'],
-    cards: ['hints', 'goals', 'cashflow', 'accounts', 'flow', 'expected', 'categories', 'changes', 'recent'],
+    cards: ['hints', 'goals', 'cashflow', 'accounts', 'pace', 'flow', 'expected', 'categories', 'changes', 'recent'],
   },
   categories: {
     title: 'Kategorien & Tags',
@@ -176,6 +176,7 @@ export const CARDS = {
   // Übersicht
   hints: { title: 'Hinweise', what: 'Was gerade Aufmerksamkeit braucht: große Ausgaben, geänderte Abo-Beträge, ausgebliebene Zahlungen, Buchungen ohne Kategorie, mögliche Dubletten, überfällige Importe.', app: 'Klick auf einen Hinweis führt zur passenden Seite.', firefly: READ_ONLY },
   goals: { title: 'Ziele', what: 'Eigene Monatsziele je Kategorie (unabhängig von Firefly-Budgets) und wie weit du im Zeitraum bist.', app: 'Ein Ziel legst du auf der Detailseite einer Kategorie fest („+ Monatsziel festlegen“); gespeichert wird es auf dem Dashboard-Server.', firefly: 'Nichts – Ziele sind keine Firefly-Budgets.' },
+  pace: { title: 'Ausgaben im Monatsverlauf', what: 'Die Ausgaben Tag für Tag aufsummiert – im Monat, in dem der gewählte Zeitraum endet – gegen den Schnitt der 6 Monate davor (gestrichelt).', app: 'Liegt die Linie über dem Schnitt, gibst du diesen Monat schneller aus als sonst: oben steht, wie viel du bis heute ausgegeben hast, wie viel sonst bis zu diesem Tag, welcher Anteil eines üblichen Monats schon verbraucht ist und die Hochrechnung (bisher + der übliche Rest). Folgt dem Gehaltsmonat, wenn er oben gewählt ist. Ausgeblendete Buchungen zählen nicht mit.', firefly: READ_ONLY },
   cashflow: { title: 'Einnahmen & Ausgaben', what: 'Einnahmen und Ausgaben der letzten 12 Monate (bzw. Gehaltsmonate).', app: 'Mit Durchschnitt und Sparquote darunter.', firefly: READ_ONLY },
   accounts: { title: 'Konten', what: 'Aktuelle Kontostände.', app: 'Klick öffnet die Kontoseite.', firefly: READ_ONLY },
   flow: { title: 'Geldfluss', what: 'Woher das Geld kommt und wohin es geht – Einnahmen → Ausgaben → Gespart.', app: 'Breite der Bänder = Betrag. Klick auf einen Block, ein Band oder einen Namen zeigt darunter die Buchungen dazu (mit Details); von dort geht es zur Kategorie-Analyse oder – mit Zeitraum und Kategorie als Einschränkung – ins Labor. Nochmal klicken hebt die Auswahl auf.', firefly: READ_ONLY },
