@@ -153,6 +153,12 @@ export const PAGES = {
     firefly: READ_ONLY,
     cards: ['y-months', 'y-high', 'y-cal', 'y-share', 'y-cats', 'y-top', 'y-subs'],
   },
+  report: {
+    title: 'Monatsbericht',
+    what: 'Ein Monat auf einer Seite – zum Lesen, Drucken oder als PDF speichern: Einnahmen, Ausgaben, Saldo und Sparquote mit Vergleich zu Vormonat und Vorjahresmonat, „Das Wichtigste“ in Sätzen, Kategorien gegen den Schnitt der 12 Monate davor und die größten Ausgaben.',
+    app: 'Standard ist der letzte abgeschlossene Monat; oben Monat und Kalender- oder Gehaltsmonat wählen. „Drucken / als PDF“ öffnet den Druckdialog des Browsers – dort „Als PDF speichern“ wählen. Auffällig heißt: mindestens 50 % und 30 € über dem Schnitt. Preisänderungen und neue feste Zahlungen kommen aus der Erkennung unter „Wiederkehrend“. Den Bericht per Telegram & Co. schickt die Automation „Monatsabschluss“.',
+    firefly: READ_ONLY,
+  },
   actions: {
     title: 'Automationen',
     what: 'Verbindet das Dashboard mit n8n: Knöpfe für Workflows, automatische Berichte und alles, was in Firefly schreiben soll.',

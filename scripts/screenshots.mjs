@@ -138,6 +138,8 @@ await open('empfaenger');
 await shot('haendler');
 await open('jahr');
 await shot('jahresrueckblick');
+await open('bericht');
+await shot('monatsbericht');
 
 await open('fragen');
 for (const q of ['Top 5 Händler der letzten 3 Monate', 'Was habe ich diesen Monat mehr ausgegeben als letzten Monat?']) {

@@ -23,6 +23,7 @@ committet wird.
 | `kategorien.png` | Kategorien |
 | `haendler.png` | Händler |
 | `jahresrueckblick.png` | Jahresrückblick |
+| `monatsbericht.png` | Monatsbericht (letzter abgeschlossener Monat) |
 | `fragen.png` | Fragen |
 | `labor.png` | Labor, Reiter „Übersicht“ |
 | `labor-ki.png` | Labor, Reiter „KI“ (Vorschläge prüfen) |

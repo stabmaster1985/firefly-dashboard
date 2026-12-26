@@ -26,6 +26,8 @@ als frischere Alternative zur Standardoberfläche, wenn du deine Finanzen einfac
   </tr>
 </table>
 
+<p align="center"><img src="docs/screenshots/monatsbericht.png" width="720" alt="Monatsbericht: Einnahmen, Ausgaben, Saldo, das Wichtigste und Kategorien gegen den Schnitt"><br><b>Monatsbericht</b> – ein Monat auf einer Seite, druckbar und als PDF</p>
+
 <p align="center"><img src="docs/screenshots/zuordnen.png" width="720" alt="Zuordnen: automatische Kategorien aus Händlern – Abdeckung, offene Händler, Zuordnungen"><br><b>Zuordnen</b> – Kategorien automatisch aus den Händlern (Netto, Aldi, Lidl → Lebensmittel)</p>
 
 <p align="center"><img src="docs/screenshots/aufgaben.png" width="720" alt="Aufgaben: offene Pflege-Punkte mit Anzahl und alle Werkzeuge"><br><b>Aufgaben</b> – was gerade zu tun ist, mit Sprung zur passenden Stelle</p>
@@ -251,6 +253,10 @@ als frischere Alternative zur Standardoberfläche, wenn du deine Finanzen einfac
     Übersicht, Kategorien, Tags, Händler, Jahresrückblick, Labor, Wiederkehrend, Fragen und
     Berichte; Firefly bleibt unverändert. Unter „Buchungen“, im CSV-Abgleich und beim Prüfen
     stehen sie weiter (in der Buchungsliste durchgestrichen). Regeln in `DATA_DIR/excluded.json`
+- **Monatsbericht** – ein Monat auf einer Seite zum Lesen, **Drucken oder als PDF**: Einnahmen,
+  Ausgaben, Saldo und Sparquote mit Vergleich zu Vormonat und Vorjahresmonat, „Das Wichtigste“ in
+  Sätzen (gespart, Ausgaben ggü. Schnitt, auffällige Kategorien, Preisänderungen, neue feste Zahlungen),
+  Kategorien gegen den Schnitt der 12 Monate davor und die größten Ausgaben; Kalender- oder Gehaltsmonat
 - **Jahresrückblick** – Sparquote, Monat für Monat, Highlights, Kategorien im Vergleich zum
   Vorjahr, größte Ausgaben, Abo-Kosten pro Jahr und ein **Ausgaben-Kalender** (ein Feld pro
   Tag, je dunkler, desto mehr ausgegeben; Klick zeigt die Buchungen des Tages, dazu Ø pro Tag,

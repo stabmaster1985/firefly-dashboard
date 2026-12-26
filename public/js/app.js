@@ -9,6 +9,7 @@ import { recurring } from './recurring.js';
 import { accountDetail } from './account.js';
 import { actions, versionBadge } from './actions.js';
 import { yearReview } from './year.js';
+import { monthReport } from './report.js';
 import { lab } from './lab.js';
 import { check } from './check.js';
 import { csvSync } from './csvsync.js';
@@ -37,6 +38,7 @@ const ROUTES = {
   konten: { view: views.accounts, title: 'Konten', nav: 'accounts', help: 'accounts' },
   automationen: { view: actions, title: 'Automationen', nav: 'actions', help: 'actions' },
   jahr: { view: yearReview, title: 'Jahresrückblick', nav: 'year', noPeriod: true, help: 'year' },
+  bericht: { view: monthReport, title: 'Monatsbericht', nav: 'report', noPeriod: true, help: 'report' },
   labor: { view: lab, title: 'Kategorien-Labor', nav: 'lab', noPeriod: true, help: 'lab' },
   aufgaben: { view: tasksPage, title: 'Aufgaben', nav: 'tasks', noPeriod: true, help: 'tasks' },
   zuordnen: { view: assignPage, title: 'Kategorien zuordnen', nav: 'assign', noPeriod: true, help: 'assign' },
@@ -61,7 +63,7 @@ const titleEl = document.getElementById('page-title');
 // Bereiche mit eigener Farbe: Auswerten (blau), Daten pflegen (türkis), Labor (violett), Einstellungen (grau)
 const AREA = {
   overview: 'auswerten', categories: 'auswerten', tags: 'auswerten', merchants: 'auswerten', recurring: 'auswerten', transactions: 'auswerten',
-  accounts: 'auswerten', year: 'auswerten', ask: 'auswerten', assign: 'pflegen', tasks: 'pflegen', check: 'pflegen', csvsync: 'pflegen', cleanup: 'pflegen', lab: 'labor', actions: 'system', localdata: 'system', settings: 'system', help: 'system',
+  accounts: 'auswerten', year: 'auswerten', report: 'auswerten', ask: 'auswerten', assign: 'pflegen', tasks: 'pflegen', check: 'pflegen', csvsync: 'pflegen', cleanup: 'pflegen', lab: 'labor', actions: 'system', localdata: 'system', settings: 'system', help: 'system',
 };
 document.querySelectorAll('.nav a[data-route]').forEach((a) => (a.dataset.area = AREA[a.dataset.route] || 'auswerten'));
 const periodSelect = document.getElementById('period-select');
